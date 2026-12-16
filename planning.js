@@ -83,6 +83,49 @@ function planOptions() {
     <optgroup label="Tous les restos">${opts(otherFood, 'food')}</optgroup>`;
 }
 
+/* Trajets entre les étapes (voiture, OSRM), mis en cache sur l'appareil */
+const LEG_KEY = 'travel-budget-dubai-legs';
+let legs = {};
+try { legs = JSON.parse(localStorage.getItem(LEG_KEY) || '{}') || {}; } catch { legs = {}; }
+const legKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map(x => Number(x).toFixed(4)).join(',');
+const fmtKm = km => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: km < 10 ? 1 : 0 }).format(km) + ' km';
+const legText = l => l && l !== 'x' ? `🚗 ${fmtDuration(l.min)} · ${fmtKm(l.km)}` : l === 'x' ? '🚗 trajet indisponible' : '🚗 calcul du trajet…';
+let legsBusy = false;
+
+async function fillLegs() {
+  if (legsBusy) return;
+  legsBusy = true;
+  try {
+    for (;;) {
+      const el = [...document.querySelectorAll('[data-leg]')].find(x => !legs[x.dataset.leg]);
+      if (!el) break;
+      const k = el.dataset.leg, [la, lo, lb, lob] = k.split(',');
+      let res = 'x';
+      try {
+        const d = await fetchJson(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${lo},${la};${lob},${lb}?overview=false`);
+        const r = d?.routes?.[0];
+        if (r) res = { km: r.distance / 1000, min: r.duration / 60 };
+      } catch {}
+      if (res === 'x') { document.querySelectorAll(`[data-leg="${k}"]`).forEach(x => { x.textContent = legText('x'); x.removeAttribute('data-leg'); }); continue; }
+      legs[k] = res;
+      try { localStorage.setItem(LEG_KEY, JSON.stringify(legs)); } catch {}
+      document.querySelectorAll(`[data-leg="${k}"]`).forEach(x => { x.textContent = legText(res); });
+      paintTravelTotal();
+    }
+  } finally { legsBusy = false; paintTravelTotal(); }
+}
+
+function paintTravelTotal() {
+  const el = document.getElementById('plan-travel');
+  if (!el) return;
+  const keys = (el.dataset.legs || '').split(';').filter(Boolean);
+  if (!keys.length) { el.textContent = ''; return; }
+  const got = keys.map(k => legs[k]).filter(l => l && l !== 'x');
+  if (got.length < keys.length) { el.textContent = '🚗 Trajets : calcul…'; return; }
+  const min = got.reduce((a, l) => a + l.min, 0), km = got.reduce((a, l) => a + l.km, 0);
+  el.textContent = `🚗 Trajets du jour : ${fmtDuration(min)} · ${fmtKm(km)} (sans bouchons)`;
+}
+
 function planTab() {
   s.plan = normPlan(s.plan);
   const days = tripDays();
@@ -109,14 +152,30 @@ function planTab() {
   const w = dayWeather(t);
   const idx = days.indexOf(t) + 1;
 
+  // Étapes localisées : départ de l'hôtel, chaque activité placée sur la carte, retour à l'hôtel.
+  const h = typeof hotel === 'function' ? hotel() : null;
+  let prev = h, dayLegs = [];
+  const legHtml = (a, b, label) => {
+    const k = legKey(a, b);
+    if (Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lng - b.lng) < 1e-4) return '';
+    dayLegs.push(k);
+    const l = legs[k];
+    return `<div class="plan-leg"${l ? '' : ` data-leg="${k}"`}>${label ? label + ' ' : ''}${legText(l)}</div>`;
+  };
   const list = rows.length ? rows.map(it => {
+    let leg = '';
+    const pi0 = !it.fixed && it.type === 'act' ? placeIndex(it.name) : -1;
+    if (pi0 >= 0 && prev) { const pt = { lat: PLACES[pi0][2], lng: PLACES[pi0][3] }; leg = legHtml(prev, pt, prev === h ? '🏨 Depuis l’hôtel :' : ''); prev = pt; }
+    return leg + (() => {
     if (it.fixed) return `<div class="plan-row fixed"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${it.emoji}</span><span class="plan-name">${safe(it.name)}</span></div>`;
     const cost = itemCost(it), pi = it.type === 'act' ? placeIndex(it.name) : -1;
     return `<div class="plan-row"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${itemEmoji(it)}</span>
       <span class="plan-name">${safe(it.name)}${cost ? `<small>${euro(cost)}</small>` : ''}</span>
       ${pi >= 0 ? `<button class="xbtn" data-plan-map="${pi}" aria-label="Voir le trajet">🗺️</button>` : ''}
       <button class="xbtn" data-plan-del="${safe(it.id)}" aria-label="Retirer">×</button></div>`;
-  }).join('') : '<p class="empty">Rien de prévu pour l’instant.</p>';
+    })();
+  }).join('') + (prev && prev !== h ? legHtml(prev, h, '🏨 Retour à l’hôtel :') : '') : '<p class="empty">Rien de prévu pour l’instant.</p>';
+  setTimeout(fillLegs, 0);
 
   return `<h2 class="title">🗓️ Planning</h2>
     <p class="sectionlead">Répartis tes activités et tes restos sur chaque jour du séjour.</p>
@@ -124,7 +183,7 @@ function planTab() {
     <div class="card">
       <div class="row plan-head"><div><div class="eyebrow2">Jour ${idx} / ${days.length}</div>
         <h3 class="plan-date">${safe(dayLabel(t, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-        ${w ? `<div class="note">${w}</div>` : ''}</div>
+        ${w ? `<div class="note">${w}</div>` : ''}<div class="note" id="plan-travel" data-legs="${dayLegs.join(';')}"></div></div>
         <div class="plan-cost"><small>Ce jour</small><b>${euro(dayCost)}</b></div></div>
       <div class="plan-list">${list}</div>
       ${planFormOpen ? `<form id="plan-form" class="plan-form">
