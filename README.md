@@ -10,6 +10,7 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Totaux et bilan actualisés.
 - Heure à Dubaï et décalage avec l’heure locale, météo actuelle et prévisions 16 jours (Open-Meteo, gratuit, sans clé ; dernière météo gardée hors connexion).
 - Convertisseur dirham ↔ euro sur l’accueil (taux du jour, dernier taux gardé hors ligne).
+- Onglet Carte : carte 3D de Dubaï (OpenFreeMap), hôtel à placer, trajet voiture ou à pied jusqu’au lieu choisi (OSRM), recherche de lieux (Nominatim), lien Google Maps.
 - Onglet Valise : apps utiles à Dubaï (transport, livraison, appels, sécurité) avec lien vers le store, et check-list par catégorie, éléments ajoutables et retirables.
 
 ## Données
