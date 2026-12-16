@@ -13,6 +13,7 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Barre du bas en 6 onglets : Accueil, Planning, Envies (Activités + Bouffe), Carte, Budget (Bilan + Paiements + Épargne), Valise.
 - Onglet Planning : activités, restos et notes jour par jour, avec heure, temps et distance de trajet entre chaque activité (depuis et vers l’hôtel), coût du jour, météo, jours spéciaux et lien vers la carte.
 - Onglet Carte : carte 3D de Dubaï (OpenFreeMap), hôtel à placer, trajet voiture ou à pied jusqu’au lieu choisi (OSRM), recherche de lieux (Nominatim), lien Google Maps.
+- Tutoriel guidé en 8 étapes (bouton ? en haut, ou depuis la fenêtre des nouveautés).
 - Onglet Valise : apps utiles à Dubaï (transport, livraison, appels, sécurité) avec lien vers le store, et check-list par catégorie, éléments ajoutables et retirables.
 
 ## Données
