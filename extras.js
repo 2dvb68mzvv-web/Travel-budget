@@ -328,10 +328,9 @@ const FX_DEFAULT = 4.3; // valeur de secours si aucun taux n'a jamais pu être c
 const FX_MAX_AGE = 6 * 60 * 60 * 1000;
 let fx = null, fxLoading = false;
 try { fx = JSON.parse(localStorage.getItem(FX_KEY) || 'null'); } catch { fx = null; }
-let fxLast = { from: 'aed', value: 100 };
+let fxLast = { from: 'aed', value: '' };
 
-const fxManual = () => { const v = Number(s.fxManual); return Number.isFinite(v) && v > 0 ? v : null; };
-const fxRate = () => fxManual() || fx?.rate || FX_DEFAULT; // AED pour 1 €
+const fxRate = () => fx?.rate || FX_DEFAULT; // AED pour 1 €
 const fmt = (n, d = 2) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: d }).format(n);
 
 async function fetchJson(url) {
@@ -367,18 +366,11 @@ function converterCard() {
   return `<div class="card fx">
     <div class="eyebrow2">💱 Convertisseur</div>
     <div class="fx-grid">
-      <div class="field"><label for="fx-aed">Dirhams (AED)</label><input id="fx-aed" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label for="fx-aed">AED</label><input id="fx-aed" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
       <div class="fx-eq">=</div>
-      <div class="field"><label for="fx-eur">Euros (€)</label><input id="fx-eur" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label for="fx-eur">€</label><input id="fx-eur" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
     </div>
-    <div class="fx-quick" id="fx-quick"></div>
-    <p class="note" id="fx-info"></p>
-    <details class="fx-more"><summary>Utiliser mon propre taux</summary>
-      <div class="field" style="margin-top:10px"><label for="fx-manual">Dirhams pour 1 € (ex. taux du bureau de change)</label>
-      <input id="fx-manual" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="${fmt(fx?.rate || FX_DEFAULT, 4)}" value="${fxManual() ?? ''}"></div>
-      <p class="note">Laisse vide pour utiliser le taux officiel du jour.</p>
-    </details>
-    <p class="note">💡 Si le terminal de paiement propose de payer en euros, choisis toujours les dirhams : la conversion du commerçant est presque toujours plus chère.</p>
+    <p class="note fx-rate" id="fx-info"></p>
   </div>`;
 }
 
@@ -394,12 +386,7 @@ function fxConvert() {
 function paintRate() {
   const info = document.getElementById('fx-info');
   if (!info) return;
-  const r = fxRate();
-  const src = fxManual() ? 'ton taux personnel'
-    : fx ? `taux officiel, mis à jour ${ago(Date.now() - fx.at)}` : (fxLoading ? 'chargement du taux…' : 'taux approximatif (hors ligne)');
-  info.innerHTML = `1 € = <b>${fmt(r, 4)} AED</b> · 1 AED = <b>${fmt(1 / r, 4)} €</b><br>${src}${fxManual() ? '' : ' · <button class="linkbtn" data-fx-refresh>Actualiser</button>'}`;
-  document.getElementById('fx-quick').innerHTML = [5, 10, 20, 50, 100, 200, 500]
-    .map(n => `<button class="fx-chip" data-fx-aed="${n}"><b>${n} AED</b><small>${fmt(n / r)} €</small></button>`).join('');
+  info.textContent = `1 € = ${fmt(fxRate())} AED`;
   fxConvert();
 }
 
@@ -410,17 +397,5 @@ function paintRate() {
       fxLast = { from: e.target.id === 'fx-aed' ? 'aed' : 'eur', value: e.target.value };
       fxConvert();
     }
-  });
-  box.addEventListener('change', e => {
-    if (e.target.id !== 'fx-manual') return;
-    const v = Number(e.target.value);
-    s.fxManual = e.target.value !== '' && Number.isFinite(v) && v > 0 && v < 100 ? v : null;
-    if (s.fxManual === null) e.target.value = '';
-    save(); paintRate();
-  });
-  box.addEventListener('click', e => {
-    if (e.target.closest('[data-fx-refresh]')) { loadRate(true); return; }
-    const chip = e.target.closest('[data-fx-aed]');
-    if (chip) { fxLast = { from: 'aed', value: chip.dataset.fxAed }; fxConvert(); }
   });
 })();

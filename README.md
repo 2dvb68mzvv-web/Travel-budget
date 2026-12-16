@@ -9,7 +9,7 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Location facultative et carburant indépendant, suivi de paiement.
 - Totaux et bilan actualisés.
 - Heure à Dubaï et décalage avec l’heure locale, météo actuelle et prévisions 16 jours (Open-Meteo, gratuit, sans clé ; dernière météo gardée hors connexion).
-- Convertisseur dirham ↔ euro sur l’accueil (taux BCE du jour via le dollar, AED arrimé à 3,6725 ; taux personnel possible ; fonctionne hors ligne avec le dernier taux).
+- Convertisseur dirham ↔ euro sur l’accueil (taux du jour, dernier taux gardé hors ligne).
 - Onglet Valise : apps utiles à Dubaï (transport, livraison, appels, sécurité) avec lien vers le store, et check-list par catégorie, éléments ajoutables et retirables.
 
 ## Données
