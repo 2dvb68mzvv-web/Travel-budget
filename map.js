@@ -36,6 +36,9 @@ const PLACES = [
   ['Grande Mosquée Sheikh Zayed – Abu Dhabi', '🕌', 24.4128, 54.4750],
   ['Aéroport DXB', '✈️', 25.2532, 55.3657]
 ];
+// Hôtel du séjour : Sheikh Zayed Rd, Al Sufouh 2, Dubai Internet City (position approximative, près du métro Dubai Internet City).
+const DEFAULT_HOTEL = { lat: 25.1030, lng: 55.1725, name: 'Hôtel · Sheikh Zayed Rd, Dubai Internet City' };
+const hotel = () => s.hotelLoc || DEFAULT_HOTEL;
 const placeLabel = n => n.replace(/ – (At The Top|Snow Premium|semaine|spectacle|Abu Dhabi)$/, '');
 
 let map = null, mapMarkers = [], mapHotelMarker = null, mapDest = null, mapMode = 'car', mapPickHotel = false, mapRouteReq = 0;
@@ -56,7 +59,7 @@ function loadMapLib() {
 }
 
 function mapTab() {
-  const h = s.hotelLoc;
+  const h = hotel();
   return `<h2 class="title">🗺️ Carte</h2>
     <div class="map-wrap"><div id="map" class="map"><div class="map-msg">Chargement de la carte…</div></div>
       <button class="map-reset" id="map-reset" aria-label="Revenir à la vue de Dubaï">⟲</button></div>
@@ -138,7 +141,7 @@ function destroyMap() {
 function placeHotelMarker() {
   if (!map) return;
   if (mapHotelMarker) { mapHotelMarker.remove(); mapHotelMarker = null; }
-  const h = s.hotelLoc;
+  const h = hotel();
   if (!h) return;
   mapHotelMarker = new maplibregl.Marker({ element: markerEl('🏨', 'hotel') }).setLngLat([h.lng, h.lat]).addTo(map);
 }
@@ -165,7 +168,7 @@ function selectPlace(i) {
 async function drawRoute() {
   paintPanel();
   if (!map || !mapDest) return;
-  const h = s.hotelLoc, d = mapDest;
+  const h = hotel(), d = mapDest;
   if (!h) { map.flyTo({ center: [d.lng, d.lat], zoom: 15.5, pitch: 60 }); setRoute(null); return; }
   const req = ++mapRouteReq;
   mapDest.loading = true; mapDest.route = null; mapDest.error = false; paintPanel();
@@ -202,7 +205,7 @@ function fmtDuration(min) {
 function paintPanel() {
   const p = document.getElementById('map-panel');
   if (!p) return;
-  const d = mapDest, h = s.hotelLoc;
+  const d = mapDest, h = hotel();
   if (mapPickHotel) { p.innerHTML = '<p class="map-hint">👆 Touche la carte à l’endroit de ton hôtel.</p>'; return; }
   if (!d) { p.innerHTML = `<p class="map-hint">${h ? 'Touche un lieu sur la carte ou dans la liste pour voir le trajet depuis ton hôtel.' : 'Place d’abord ton hôtel, puis touche un lieu pour voir le trajet.'}</p>`; return; }
   const gm = h ? `https://www.google.com/maps/dir/?api=1&origin=${h.lat},${h.lng}&destination=${encodeURIComponent(d.query || `${d.lat},${d.lng}`)}&travelmode=${mapMode === 'foot' ? 'walking' : 'driving'}` : '';
