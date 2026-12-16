@@ -27,7 +27,7 @@
       <${go ? `button type="button" data-wn-go="${go}"` : 'div'} class="wn-item">
         <span class="wn-ic">${svg}</span><span><b>${t}</b><small>${d}</small></span>
       </${go ? 'button' : 'div'}>`).join('')}</div>
-    <button type="button" class="btn wn-ok" data-wn-close>C’est parti</button>
+    <div class="wn-btns"><button type="button" class="btn secondary" data-wn-tuto>Voir le tutoriel</button><button type="button" class="btn wn-ok" data-wn-close>C’est parti</button></div>
   </div>`;
 
   const close = () => {
@@ -44,6 +44,7 @@
       document.querySelector(`[data-nav="${go.dataset.wnGo}"]`)?.click();
       return;
     }
+    if (e.target.closest('[data-wn-tuto]')) { close(); window.startTutorial?.(); return; }
     if (e.target === wrap || e.target.closest('[data-wn-close]')) close();
   });
   document.addEventListener('keydown', onKey);
