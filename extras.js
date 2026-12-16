@@ -319,3 +319,83 @@ function bindChecklist() {
     if (e.target.closest('[data-ckrestore]')) { cl.hidden = []; save(); render(); }
   });
 })();
+
+/* ---------- Convertisseur dirham ↔ euro ---------- */
+// Le dirham est arrimé au dollar (1 USD = 3,6725 AED) : on récupère EUR→USD (BCE) et on multiplie.
+const AED_PER_USD = 3.6725;
+const FX_KEY = 'travel-budget-dubai-fx';
+const FX_DEFAULT = 4.3; // valeur de secours si aucun taux n'a jamais pu être chargé
+const FX_MAX_AGE = 6 * 60 * 60 * 1000;
+let fx = null, fxLoading = false;
+try { fx = JSON.parse(localStorage.getItem(FX_KEY) || 'null'); } catch { fx = null; }
+let fxLast = { from: 'aed', value: '' };
+
+const fxRate = () => fx?.rate || FX_DEFAULT; // AED pour 1 €
+const fmt = (n, d = 2) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: d }).format(n);
+
+async function fetchJson(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(timer); }
+}
+
+async function loadRate(force = false) {
+  if (fxLoading || (!force && fx && Date.now() - fx.at < FX_MAX_AGE)) return paintRate();
+  fxLoading = true; paintRate();
+  let rate = null;
+  try {
+    const d = await fetchJson('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD');
+    if (d?.rates?.USD > 0) rate = d.rates.USD * AED_PER_USD;
+  } catch {}
+  if (!rate) {
+    try {
+      const d = await fetchJson('https://open.er-api.com/v6/latest/EUR');
+      if (d?.rates?.AED > 0) rate = d.rates.AED;
+    } catch {}
+  }
+  if (rate && rate > 2 && rate < 8) {
+    fx = { rate, at: Date.now() };
+    try { localStorage.setItem(FX_KEY, JSON.stringify(fx)); } catch {}
+  }
+  fxLoading = false;
+  paintRate();
+}
+
+function converterCard() {
+  return `<div class="card fx">
+    <div class="eyebrow2">💱 Convertisseur</div>
+    <div class="fx-grid">
+      <div class="field"><label for="fx-aed">AED</label><input id="fx-aed" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+      <div class="fx-eq">=</div>
+      <div class="field"><label for="fx-eur">€</label><input id="fx-eur" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+    </div>
+    <p class="note fx-rate" id="fx-info"></p>
+  </div>`;
+}
+
+function fxConvert() {
+  const a = document.getElementById('fx-aed'), e = document.getElementById('fx-eur');
+  if (!a || !e) return;
+  const r = fxRate(), v = Number(fxLast.value);
+  const ok = fxLast.value !== '' && Number.isFinite(v) && v >= 0;
+  if (fxLast.from === 'aed') { if (document.activeElement !== a) a.value = fxLast.value; e.value = ok ? (v / r).toFixed(2) : ''; }
+  else { if (document.activeElement !== e) e.value = fxLast.value; a.value = ok ? (v * r).toFixed(2) : ''; }
+}
+
+function paintRate() {
+  const info = document.getElementById('fx-info');
+  if (!info) return;
+  info.textContent = `1 € = ${fmt(fxRate())} AED`;
+  fxConvert();
+}
+
+(() => {
+  const box = document.getElementById('content');
+  box.addEventListener('input', e => {
+    if (e.target.id === 'fx-aed' || e.target.id === 'fx-eur') {
+      fxLast = { from: e.target.id === 'fx-aed' ? 'aed' : 'eur', value: e.target.value };
+      fxConvert();
+    }
+  });
+})();
