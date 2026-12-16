@@ -1,6 +1,6 @@
 # Dubaiii — Dubaï
 
-Version séparée de V1. Contient les six fichiers à déposer à la racine d’un dépôt GitHub Pages de TEST distinct (ou sur une branche de test). Ne remplace pas la V1 avant validation.
+Version séparée de V1. Contient les fichiers à déposer à la racine d’un dépôt GitHub Pages de TEST distinct (ou sur une branche de test). Ne remplace pas la V1 avant validation.
 
 ## Nouveautés
 - 60 choix nourriture, un budget moyen indicatif par enseigne, personnalisable.
@@ -8,6 +8,8 @@ Version séparée de V1. Contient les six fichiers à déposer à la racine d’
 - Participants individuels par activité ; prix × visites × participants.
 - Location facultative et carburant indépendant, suivi de paiement.
 - Totaux et bilan actualisés.
+- Heure à Dubaï et décalage avec l’heure locale, météo actuelle et prévisions 16 jours (Open-Meteo, gratuit, sans clé ; dernière météo gardée hors connexion).
+- Onglet Valise : check-list par catégorie, éléments ajoutables et retirables.
 
 ## Données
 La V2 utilise `travel-budget-dubai-v2` et importe les données V1 `travel-budget-dubai-v1` si elles existent sur le **même navigateur et la même origine**. Les données ne se synchronisent pas entre appareils ou domaines GitHub Pages distincts. Les tarifs sont des **estimations budgétaires**, pas des prix vérifiés en direct.

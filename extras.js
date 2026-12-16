@@ -1,0 +1,275 @@
+'use strict';
+// Météo, heure à Dubaï et check-list de valise.
+// Chargé avant app.js : ces fonctions utilisent `s`, `tab`, `save`, `render`, `safe` et `root` définis dans app.js.
+
+/* ---------- Heure à Dubaï ---------- */
+const DXB_TZ = 'Asia/Dubai';
+
+function dubaiCard() {
+  return `<div class="card dxb">
+    <div class="dxb-head">
+      <div>
+        <div class="eyebrow2">🕰️ Maintenant à Dubaï</div>
+        <div class="dxb-time" id="dxb-time">--:--</div>
+        <div class="note" id="dxb-date"></div>
+      </div>
+      <div class="dxb-local">
+        <small>Chez toi</small>
+        <b id="local-time">--:--</b>
+        <small id="dxb-diff"></small>
+      </div>
+    </div>
+    <div class="wx" id="weather"></div>
+  </div>`;
+}
+
+function dubaiClock() {
+  const el = document.getElementById('dxb-time');
+  if (!el) return;
+  const now = new Date();
+  const hm = tz => now.toLocaleTimeString('fr-FR', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+  el.textContent = hm(DXB_TZ);
+  document.getElementById('dxb-date').textContent =
+    now.toLocaleDateString('fr-FR', { timeZone: DXB_TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  document.getElementById('local-time').textContent = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  // Dubaï est à UTC+4 toute l'année (pas d'heure d'été).
+  const diff = 4 + now.getTimezoneOffset() / 60;
+  const h = Math.trunc(diff), m = Math.round(Math.abs(diff - h) * 60);
+  const txt = diff === 0 ? 'Même heure'
+    : `Dubaï ${diff > 0 ? '+' : '−'}${Math.abs(h)} h${m ? String(m).padStart(2, '0') : ''}`;
+  document.getElementById('dxb-diff').textContent = txt;
+}
+
+/* ---------- Météo (Open-Meteo, gratuit, sans clé) ---------- */
+const WX_KEY = 'travel-budget-dubai-weather';
+const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=25.2048&longitude=55.2708'
+  + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day'
+  + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max'
+  + '&timezone=Asia%2FDubai&forecast_days=16';
+const WX_MAX_AGE = 30 * 60 * 1000;
+const WMO = {
+  0: ['☀️', 'Ciel dégagé'], 1: ['🌤️', 'Plutôt dégagé'], 2: ['⛅', 'Partiellement nuageux'], 3: ['☁️', 'Couvert'],
+  45: ['🌫️', 'Brouillard'], 48: ['🌫️', 'Brouillard'],
+  51: ['🌦️', 'Bruine légère'], 53: ['🌦️', 'Bruine'], 55: ['🌦️', 'Bruine forte'],
+  61: ['🌧️', 'Pluie faible'], 63: ['🌧️', 'Pluie'], 65: ['🌧️', 'Forte pluie'],
+  80: ['🌦️', 'Averses'], 81: ['🌧️', 'Averses'], 82: ['⛈️', 'Fortes averses'],
+  95: ['⛈️', 'Orage'], 96: ['⛈️', 'Orage et grêle'], 99: ['⛈️', 'Orage et grêle']
+};
+const wmo = (c, day = 1) => (c === 0 && !day) ? ['🌙', 'Nuit dégagée'] : (WMO[c] || ['🌡️', 'Variable']);
+
+let wx = null, wxLoading = false, wxError = false;
+try { wx = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); } catch { wx = null; }
+
+async function loadWeather(force = false) {
+  if (wxLoading) return paintWeather();
+  if (!force && wx && Date.now() - wx.at < WX_MAX_AGE) return paintWeather();
+  wxLoading = true; wxError = false; paintWeather();
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const r = await fetch(WX_URL, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if (!d.current || !d.daily) throw new Error('format');
+    wx = { at: Date.now(), current: d.current, daily: d.daily };
+    try { localStorage.setItem(WX_KEY, JSON.stringify(wx)); } catch {}
+  } catch { wxError = true; }
+  wxLoading = false;
+  paintWeather();
+}
+
+function ago(ms) {
+  const min = Math.round(ms / 60000);
+  if (min < 1) return 'à l’instant';
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return `le ${new Date(Date.now() - ms).toLocaleDateString('fr-FR')}`;
+}
+
+function paintWeather() {
+  const el = document.getElementById('weather');
+  if (!el) return;
+  if (!wx) {
+    el.innerHTML = wxLoading
+      ? '<p class="note">Chargement de la météo…</p>'
+      : `<p class="note">Météo indisponible (pas de connexion ?).</p><button class="btn secondary wx-refresh" data-wx-refresh>Réessayer</button>`;
+    return;
+  }
+  const c = wx.current, d = wx.daily;
+  const [icon, label] = wmo(c.weather_code, c.is_day);
+  const arr = s.arrival || '', dep = s.departure || '';
+  const days = d.time.map((t, i) => {
+    const [ic] = wmo(d.weather_code[i]);
+    const inTrip = arr && dep && t >= arr && t <= dep;
+    const name = i === 0 ? 'Auj.' : new Date(t + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', timeZone: 'UTC' });
+    const num = Number(t.slice(8, 10));
+    const rain = d.precipitation_probability_max?.[i];
+    return `<div class="wx-day${inTrip ? ' trip' : ''}" title="${safe(t)}">
+      <small>${safe(name)} ${num}</small><span>${ic}</span>
+      <b>${Math.round(d.temperature_2m_max[i])}°</b><small>${Math.round(d.temperature_2m_min[i])}°</small>
+      ${rain >= 20 ? `<small class="wx-rain">💧${rain}%</small>` : ''}
+    </div>`;
+  }).join('');
+  const tripVisible = arr && d.time.some(t => t >= arr && t <= dep);
+  const uv = d.uv_index_max?.[0];
+  el.innerHTML = `
+    <div class="wx-now">
+      <span class="wx-icon">${icon}</span>
+      <div><div class="wx-temp">${Math.round(c.temperature_2m)}°C</div><div class="note">${label} · ressenti ${Math.round(c.apparent_temperature)}°</div></div>
+    </div>
+    <div class="wx-stats">
+      <span>💧 ${Math.round(c.relative_humidity_2m)} %</span>
+      <span>💨 ${Math.round(c.wind_speed_10m)} km/h</span>
+      ${Number.isFinite(uv) ? `<span>🔆 UV ${Math.round(uv)}</span>` : ''}
+    </div>
+    <div class="wx-days" aria-label="Prévisions sur 16 jours">${days}</div>
+    <p class="note">${tripVisible ? '<span class="accent">■</span> Jours de ton séjour. ' : ''}Prévisions au-delà de 7 jours peu fiables. ${wxLoading ? 'Mise à jour…' : `Mis à jour ${ago(Date.now() - wx.at)}${wxError ? ' · hors ligne' : ''}.`}
+      <button class="linkbtn" data-wx-refresh>Actualiser</button></p>`;
+}
+
+function bindDubai() {}
+
+/* ---------- Check-list de valise ---------- */
+const CHECK_CATS = [
+  ['docs', '🛂 Documents & argent'],
+  ['clothes', '👕 Vêtements'],
+  ['tech', '🔌 Électronique'],
+  ['health', '🧴 Santé & toilette'],
+  ['misc', '🎒 Divers']
+];
+const CHECK_DEFAULTS = [
+  ['d01', 'docs', 'Passeport (valide 6 mois après le retour)'],
+  ['d02', 'docs', 'Billets d’avion / carte d’embarquement'],
+  ['d03', 'docs', 'Confirmation de l’hôtel'],
+  ['d04', 'docs', 'Assurance voyage'],
+  ['d05', 'docs', 'Carte bancaire (prévenir la banque)'],
+  ['d06', 'docs', 'Un peu d’espèces (dirhams ou euros)'],
+  ['d07', 'docs', 'Photos/copies des documents sur le téléphone'],
+  ['d08', 'docs', 'Permis de conduire (+ international si location)'],
+  ['c01', 'clothes', 'T-shirts'],
+  ['c02', 'clothes', 'Pantalons / tenues longues'],
+  ['c03', 'clothes', 'Tenue couvrante pour la mosquée (épaules et genoux)'],
+  ['c04', 'clothes', 'Pull ou veste légère (soirées et clim)'],
+  ['c05', 'clothes', 'Maillot de bain'],
+  ['c06', 'clothes', 'Sous-vêtements et chaussettes'],
+  ['c07', 'clothes', 'Pyjama'],
+  ['c08', 'clothes', 'Chaussures de marche'],
+  ['c09', 'clothes', 'Sandales / tongs'],
+  ['c10', 'clothes', 'Lunettes de soleil'],
+  ['c11', 'clothes', 'Casquette / chapeau'],
+  ['t01', 'tech', 'Téléphone + chargeur'],
+  ['t02', 'tech', 'Adaptateur prise type G (britannique)'],
+  ['t03', 'tech', 'Batterie externe'],
+  ['t04', 'tech', 'Écouteurs'],
+  ['t05', 'tech', 'eSIM / forfait international activé'],
+  ['h01', 'health', 'Crème solaire'],
+  ['h02', 'health', 'Brosse à dents et dentifrice'],
+  ['h03', 'health', 'Déodorant, gel douche, shampoing'],
+  ['h04', 'health', 'Médicaments personnels + ordonnance'],
+  ['h05', 'health', 'Paracétamol, pansements'],
+  ['h06', 'health', 'Gel hydroalcoolique'],
+  ['m01', 'misc', 'Sac à dos pour la journée'],
+  ['m02', 'misc', 'Gourde'],
+  ['m03', 'misc', 'Cadenas pour la valise'],
+  ['m04', 'misc', 'Stylo (formulaires dans l’avion)']
+];
+let checkFilter = 'all';
+
+function normChecklist(c) {
+  c = c && typeof c === 'object' ? c : {};
+  return {
+    checked: c.checked && typeof c.checked === 'object' ? c.checked : {},
+    custom: Array.isArray(c.custom) ? c.custom.filter(x => x && x.id && x.label) : [],
+    hidden: Array.isArray(c.hidden) ? c.hidden : []
+  };
+}
+
+function checkItems() {
+  const cl = s.checklist;
+  return [
+    ...CHECK_DEFAULTS.filter(([id]) => !cl.hidden.includes(id)).map(([id, cat, label]) => ({ id, cat, label })),
+    ...cl.custom.map(x => ({ id: x.id, cat: CHECK_CATS.some(([k]) => k === x.cat) ? x.cat : 'misc', label: x.label }))
+  ];
+}
+
+function checklist() {
+  const cl = s.checklist, items = checkItems();
+  const done = items.filter(x => cl.checked[x.id]).length, totalN = items.length;
+  const pct = totalN ? Math.round(100 * done / totalN) : 0;
+  const groups = CHECK_CATS.map(([cat, title]) => {
+    const list = items.filter(x => x.cat === cat && (checkFilter === 'all' || !cl.checked[x.id]));
+    if (!list.length) return '';
+    const n = items.filter(x => x.cat === cat), nd = n.filter(x => cl.checked[x.id]).length;
+    return `<div class="card"><h3 class="ck-title">${title}<small>${nd}/${n.length}</small></h3>${list.map(x => `
+      <div class="checkrow ck${cl.checked[x.id] ? ' done' : ''}">
+        <input id="ck-${safe(x.id)}" type="checkbox" data-ck="${safe(x.id)}" ${cl.checked[x.id] ? 'checked' : ''}>
+        <label for="ck-${safe(x.id)}">${safe(x.label)}</label>
+        <button class="xbtn" data-ckdel="${safe(x.id)}" aria-label="Retirer ${safe(x.label)}">×</button>
+      </div>`).join('')}</div>`;
+  }).join('');
+  return `<h2 class="title">🧳 Ma valise</h2>
+    <p class="sectionlead">Coche ce qui est dans la valise. Tu peux retirer ou ajouter des éléments.</p>
+    <div class="card hero">
+      <div class="eyebrow2">Préparation</div>
+      <div class="big">${done} / ${totalN}</div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <p class="note">${totalN && done === totalN ? 'Valise bouclée ! Bon voyage 🇦🇪' : `${totalN - done} élément(s) restant(s)`}</p>
+    </div>
+    <div class="pillbar">
+      <button class="pill ${checkFilter === 'all' ? 'active' : ''}" data-ckfilter="all">Tout</button>
+      <button class="pill ${checkFilter === 'todo' ? 'active' : ''}" data-ckfilter="todo">À prendre</button>
+    </div>
+    ${groups || '<div class="card"><p class="empty">Tout est prêt ✨</p></div>'}
+    <div class="card"><h3>Ajouter un élément</h3>
+      <form id="ck-form">
+        <div class="field"><label for="ck-label">Élément</label><input id="ck-label" maxlength="80" placeholder="Ex. Chargeur de montre" required></div>
+        <div class="field"><label for="ck-cat">Catégorie</label><select id="ck-cat">${CHECK_CATS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+        <button class="btn" type="submit" style="width:100%">+ Ajouter à la liste</button>
+      </form>
+    </div>
+    <p class="note">Aux Émirats, certains médicaments (ex. à base de codéine) sont interdits ou soumis à autorisation : garde tes ordonnances avec toi.</p>
+    <div class="ck-actions">
+      <button class="btn secondary" data-ckreset>Tout décocher</button>
+      ${cl.hidden.length ? '<button class="btn secondary" data-ckrestore>Remettre la liste par défaut</button>' : ''}
+    </div>`;
+}
+
+function bindChecklist() {
+  document.getElementById('ck-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const label = document.getElementById('ck-label').value.trim().slice(0, 80);
+    if (!label) return;
+    s.checklist.custom.push({ id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: document.getElementById('ck-cat').value, label });
+    save(); render();
+  });
+}
+
+// Écouteurs délégués, posés une seule fois sur le conteneur (qui n'est jamais remplacé).
+(() => {
+  const box = document.getElementById('content');
+  box.addEventListener('change', e => {
+    const id = e.target.dataset?.ck;
+    if (!id || tab !== 'checklist') return;
+    if (e.target.checked) s.checklist.checked[id] = true; else delete s.checklist.checked[id];
+    save(); render();
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-wx-refresh]')) { loadWeather(true); return; }
+    if (tab !== 'checklist') return;
+    const cl = s.checklist;
+    const f = e.target.closest('[data-ckfilter]');
+    if (f) { checkFilter = f.dataset.ckfilter; render(); return; }
+    const del = e.target.closest('[data-ckdel]');
+    if (del) {
+      const id = del.dataset.ckdel;
+      if (CHECK_DEFAULTS.some(([d]) => d === id)) { if (!cl.hidden.includes(id)) cl.hidden.push(id); }
+      else cl.custom = cl.custom.filter(x => x.id !== id);
+      delete cl.checked[id];
+      save(); render(); return;
+    }
+    if (e.target.closest('[data-ckreset]')) { if (confirm('Décocher tous les éléments ?')) { cl.checked = {}; save(); render(); } return; }
+    if (e.target.closest('[data-ckrestore]')) { cl.hidden = []; save(); render(); }
+  });
+})();
