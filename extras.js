@@ -42,10 +42,14 @@ function dubaiClock() {
 
 /* ---------- Météo (Open-Meteo, gratuit, sans clé) ---------- */
 const WX_KEY = 'travel-budget-dubai-weather';
-const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=25.2048&longitude=55.2708'
+// Modèle européen ECMWF (IFS), centré sur l'hôtel (ou le centre de Dubaï à défaut).
+const WX_MODEL = 'ecmwf_ifs025';
+const wxPos = () => { const h = typeof hotel === 'function' ? hotel() : null; return h ? [h.lat, h.lng] : [25.2048, 55.2708]; };
+const wxKey = () => WX_MODEL + ':' + wxPos().map(x => x.toFixed(3)).join(',');
+const wxUrl = () => `https://api.open-meteo.com/v1/forecast?latitude=${wxPos()[0]}&longitude=${wxPos()[1]}&models=${WX_MODEL}`
   + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day'
   + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max'
-  + '&timezone=Asia%2FDubai&forecast_days=16';
+  + '&timezone=Asia%2FDubai&forecast_days=15';
 const WX_MAX_AGE = 30 * 60 * 1000;
 const WMO = {
   0: ['☀️', 'Ciel dégagé'], 1: ['🌤️', 'Plutôt dégagé'], 2: ['⛅', 'Partiellement nuageux'], 3: ['☁️', 'Couvert'],
@@ -62,19 +66,19 @@ try { wx = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); } catch { wx = nu
 
 async function loadWeather(force = false) {
   if (wxLoading) return paintWeather();
-  if (!force && wx && Date.now() - wx.at < WX_MAX_AGE) return paintWeather();
+  if (!force && wx && wx.key === wxKey() && Date.now() - wx.at < WX_MAX_AGE) return paintWeather();
   wxLoading = true; wxError = false; paintWeather();
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
-    const r = await fetch(WX_URL, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!r.ok) throw new Error(r.status);
-    const d = await r.json();
-    if (!d.current || !d.daily) throw new Error('format');
-    wx = { at: Date.now(), current: d.current, daily: d.daily };
-    try { localStorage.setItem(WX_KEY, JSON.stringify(wx)); } catch {}
-  } catch { wxError = true; }
+  const urls = [wxUrl(), wxUrl().replace(/&models=[^&]+/, '')]; // repli sans ECMWF si besoin
+  for (const url of urls) {
+    try {
+      const d = await fetchJson(url);
+      if (!d.current || !d.daily || !Number.isFinite(d.current.temperature_2m)) throw new Error('format');
+      wx = { at: Date.now(), key: wxKey(), current: d.current, daily: d.daily, ecmwf: url.includes('&models=') };
+      try { localStorage.setItem(WX_KEY, JSON.stringify(wx)); } catch {}
+      wxError = false;
+      break;
+    } catch { wxError = true; }
+  }
   wxLoading = false;
   paintWeather();
 }
@@ -101,6 +105,7 @@ function paintWeather() {
   const [icon, label] = wmo(c.weather_code, c.is_day);
   const arr = s.arrival || '', dep = s.departure || '';
   const days = d.time.map((t, i) => {
+    if (d.temperature_2m_max[i] == null || d.temperature_2m_min[i] == null) return '';
     const [ic] = wmo(d.weather_code[i]);
     const inTrip = arr && dep && t >= arr && t <= dep;
     const name = i === 0 ? 'Auj.' : new Date(t + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', timeZone: 'UTC' });
@@ -124,8 +129,8 @@ function paintWeather() {
       <span>💨 ${Math.round(c.wind_speed_10m)} km/h</span>
       ${Number.isFinite(uv) ? `<span>🔆 UV ${Math.round(uv)}</span>` : ''}
     </div>
-    <div class="wx-days" aria-label="Prévisions sur 16 jours">${days}</div>
-    <p class="note">${tripVisible ? '<span class="accent">■</span> Jours de ton séjour. ' : ''}Prévisions au-delà de 7 jours peu fiables. ${wxLoading ? 'Mise à jour…' : `Mis à jour ${ago(Date.now() - wx.at)}${wxError ? ' · hors ligne' : ''}.`}
+    <div class="wx-days" aria-label="Prévisions sur 15 jours">${days}</div>
+    <p class="note">${tripVisible ? '<span class="accent">■</span> Jours de ton séjour. ' : ''}${wx.ecmwf ? 'Modèle ECMWF, à ton hôtel. ' : ''}Prévisions au-delà de 7 jours peu fiables. ${wxLoading ? 'Mise à jour…' : `Mis à jour ${ago(Date.now() - wx.at)}${wxError ? ' · hors ligne' : ''}.`}
       <button class="linkbtn" data-wx-refresh>Actualiser</button></p>`;
 }
 
