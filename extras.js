@@ -177,12 +177,54 @@ const CHECK_DEFAULTS = [
 ];
 let checkFilter = 'all';
 
+/* ---------- Apps utiles à Dubaï ---------- */
+// [id, nom, catégorie, description, indispensable, terme de recherche store]
+const APPS = [
+  ['careem', 'Careem', 'Transport', 'Taxis et VTC, mais aussi livraison de repas et courses. L’app à avoir.', true],
+  ['uber', 'Uber', 'Transport', 'Fonctionne comme en France, pratique pour comparer les prix avec Careem.', false],
+  ['shail', 'S’hail', 'Transport', 'App officielle de la RTA : itinéraires métro, tram et bus.', false, 'S\'hail RTA'],
+  ['nol', 'nol Pay', 'Transport', 'Recharger sa carte nol (métro, bus) depuis le téléphone.', false],
+  ['gmaps', 'Google Maps', 'Transport', 'Pour se repérer et trouver le bon métro. Télécharge la carte hors ligne.', true],
+  ['talabat', 'Talabat', 'Bouffe', 'Le n°1 de la livraison à Dubaï, le plus grand choix de restos.', true],
+  ['deliveroo', 'Deliveroo', 'Bouffe', 'Livraison de repas, plutôt restos haut de gamme.', false],
+  ['keeta', 'Keeta', 'Bouffe', 'Arrivé en 2025, souvent des grosses promos et la livraison offerte.', false],
+  ['noon', 'noon', 'Bouffe', 'Livraison de repas (noon Food) et de courses rapides.', false],
+  ['botim', 'Botim', 'Communication', 'Pour appeler : les appels WhatsApp et FaceTime ne passent pas aux Émirats.', true],
+  ['whatsapp', 'WhatsApp', 'Communication', 'Les messages et vocaux marchent, mais pas les appels.', false],
+  ['police', 'Dubai Police', 'Sécurité', 'Contact direct avec la police touristique et bouton SOS.', true],
+  ['visitdubai', 'Visit Dubai', 'Sorties', 'Guide officiel : sorties, restos et événements.', false],
+  ['calendar', 'Dubai Calendar', 'Sorties', 'Tous les événements du moment (feux du Nouvel An, concerts…).', false],
+  ['translate', 'Google Traduction', 'Pratique', 'Traduire l’arabe, même avec l’appareil photo.', false],
+  ['revolut', 'Revolut ou Wise', 'Pratique', 'Payer en dirhams avec moins de frais de change.', false, 'Revolut']
+];
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const storeLink = term => isIOS
+  ? `itms-apps://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?media=software&term=${encodeURIComponent(term)}`
+  : `https://play.google.com/store/search?q=${encodeURIComponent(term)}&c=apps`;
+
+function appsSection() {
+  const inst = s.checklist.apps;
+  const done = APPS.filter(([id]) => inst[id]).length;
+  const list = APPS.filter(([id]) => checkFilter === 'all' || !inst[id]);
+  const cats = [...new Set(list.map(a => a[2]))];
+  return `<div class="card"><h3 class="ck-title">📱 Apps à installer<small>${done}/${APPS.length}</small></h3>
+    <p class="note" style="margin-top:-4px">Coche une app une fois installée. ★ = indispensable.</p>
+    ${list.length ? cats.map(cat => `<p class="eyebrow2 app-cat">${cat}</p>${list.filter(a => a[2] === cat).map(([id, name, , desc, must, term]) => `
+      <div class="checkrow ck app${inst[id] ? ' done' : ''}">
+        <input id="app-${id}" type="checkbox" data-app="${id}" ${inst[id] ? 'checked' : ''}>
+        <label for="app-${id}"><span class="app-name">${safe(name)}${must ? ' <span class="must">★</span>' : ''}</span><small>${safe(desc)}</small></label>
+        <a class="btn secondary app-get" href="${storeLink(term || name)}"${isIOS ? '' : ' target="_blank" rel="noopener"'}>Obtenir</a>
+      </div>`).join('')}`).join('') : '<p class="empty">Toutes les apps sont installées ✨</p>'}
+  </div>`;
+}
+
 function normChecklist(c) {
   c = c && typeof c === 'object' ? c : {};
   return {
     checked: c.checked && typeof c.checked === 'object' ? c.checked : {},
     custom: Array.isArray(c.custom) ? c.custom.filter(x => x && x.id && x.label) : [],
-    hidden: Array.isArray(c.hidden) ? c.hidden : []
+    hidden: Array.isArray(c.hidden) ? c.hidden : [],
+    apps: c.apps && typeof c.apps === 'object' ? c.apps : {}
   };
 }
 
@@ -209,8 +251,8 @@ function checklist() {
         <button class="xbtn" data-ckdel="${safe(x.id)}" aria-label="Retirer ${safe(x.label)}">×</button>
       </div>`).join('')}</div>`;
   }).join('');
-  return `<h2 class="title">🧳 Ma valise</h2>
-    <p class="sectionlead">Coche ce qui est dans la valise. Tu peux retirer ou ajouter des éléments.</p>
+  return `<h2 class="title">🧳 Valise & apps</h2>
+    <p class="sectionlead">Installe les apps avant de partir et coche ce qui est dans la valise.</p>
     <div class="card hero">
       <div class="eyebrow2">Préparation</div>
       <div class="big">${done} / ${totalN}</div>
@@ -221,6 +263,7 @@ function checklist() {
       <button class="pill ${checkFilter === 'all' ? 'active' : ''}" data-ckfilter="all">Tout</button>
       <button class="pill ${checkFilter === 'todo' ? 'active' : ''}" data-ckfilter="todo">À prendre</button>
     </div>
+    ${appsSection()}
     ${groups || '<div class="card"><p class="empty">Tout est prêt ✨</p></div>'}
     <div class="card"><h3>Ajouter un élément</h3>
       <form id="ck-form">
@@ -250,8 +293,11 @@ function bindChecklist() {
 (() => {
   const box = document.getElementById('content');
   box.addEventListener('change', e => {
+    if (tab !== 'checklist') return;
+    const app = e.target.dataset?.app;
+    if (app) { if (e.target.checked) s.checklist.apps[app] = true; else delete s.checklist.apps[app]; save(); render(); return; }
     const id = e.target.dataset?.ck;
-    if (!id || tab !== 'checklist') return;
+    if (!id) return;
     if (e.target.checked) s.checklist.checked[id] = true; else delete s.checklist.checked[id];
     save(); render();
   });

@@ -9,7 +9,7 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Location facultative et carburant indépendant, suivi de paiement.
 - Totaux et bilan actualisés.
 - Heure à Dubaï et décalage avec l’heure locale, météo actuelle et prévisions 16 jours (Open-Meteo, gratuit, sans clé ; dernière météo gardée hors connexion).
-- Onglet Valise : check-list par catégorie, éléments ajoutables et retirables.
+- Onglet Valise : apps utiles à Dubaï (transport, livraison, appels, sécurité) avec lien vers le store, et check-list par catégorie, éléments ajoutables et retirables.
 
 ## Données
 La V2 utilise `travel-budget-dubai-v2` et importe les données V1 `travel-budget-dubai-v1` si elles existent sur le **même navigateur et la même origine**. Les données ne se synchronisent pas entre appareils ou domaines GitHub Pages distincts. Les tarifs sont des **estimations budgétaires**, pas des prix vérifiés en direct.
