@@ -4,12 +4,12 @@
 
 /* ---------- Onglets regroupés ---------- */
 const NAV_GROUPS = {
-  home: [['home', ''], ['around', ''], ['hotel', ''], ['infos', ''], ['nye', '']],
+  home: [['home', ''], ['around', ''], ['hotel', ''], ['infos', ''], ['nye', ''], ['checklist', '']],
   plan: [['plan', '']],
   picks: [['activities', '🏎️ Activités'], ['food', '🍔 Bouffe']],
   map: [['map', '']],
   budget: [['summary', '📊 Bilan'], ['payments', '💳 Paiements'], ['savings', '💰 Épargne']],
-  checklist: [['checklist', '']]
+  group: [['spend', '💸 Comptes'], ['ideas', '🗳️ Votes'], ['group', '👥 Membres']]
 };
 const navLast = {};
 const navOf = t => Object.keys(NAV_GROUPS).find(g => NAV_GROUPS[g].some(([id]) => id === t)) || 'home';
@@ -25,7 +25,7 @@ function subBar() {
 }
 
 /* ---------- Planning ---------- */
-let planDay = null, planFormOpen = false;
+let planDay = null, planFormOpen = false, planEdit = null;
 
 const iso = d => d.toISOString().slice(0, 10);
 function tripDays() {
@@ -51,11 +51,11 @@ function itemCost(it) {
 }
 const itemEmoji = it => it.type === 'food' ? '🍽️' : it.type === 'act' ? (PLACES.find(p => p[0] === it.name)?.[1] || '🎟️') : '📝';
 const placeIndex = name => PLACES.findIndex(p => p[0] === name);
-const allPlanned = () => Object.values(s.plan).flat();
+const allPlanned = () => [...Object.values(s.plan).flat(), ...sharedPlan()];
 const plannedCount = (type, name) => allPlanned().filter(x => x.type === type && x.name === name).length;
 
 // Étapes d'un jour (celles du groupe s'y ajoutent dans groupe.js).
-function dayItems(t) { return s.plan[t] || []; }
+function dayItems(t) { return [...(s.plan[t] || []), ...sharedPlan(t)]; }
 
 function fixedItems(t) {
   const list = [];
@@ -141,18 +141,18 @@ function planTab() {
   if (!days.length) return `<h2 class="title">🗓️ Planning</h2><div class="card"><p class="empty">Renseigne tes dates d’arrivée et de départ dans l’Accueil.</p></div>`;
   const today = dxbDay();
   if (!days.includes(planDay)) planDay = days.includes(today) ? today : days[0];
-  const total = days.reduce((v, t) => v + (s.plan[t] || []).reduce((a, it) => a + itemCost(it), 0), 0);
+  const total = days.reduce((v, t) => v + dayItems(t).reduce((a, it) => a + itemCost(it), 0), 0);
 
   // Activités choisies dans le budget mais pas encore placées
   const todo = ACT.map(([n]) => [n, Math.max(0, (Number(s.activities?.[n]) || 0) - plannedCount('act', n))]).filter(([, k]) => k > 0);
 
   const strip = days.map(t => {
-    const n = (s.plan[t] || []).length;
+    const n = dayItems(t).length;
     return `<button class="day-chip${t === planDay ? ' active' : ''}${t === today ? ' today' : ''}" data-day="${t}">
       <small>${safe(dayLabel(t, { weekday: 'short' }))}</small><b>${Number(t.slice(8))}</b><small>${n ? '•'.repeat(Math.min(n, 4)) : '&nbsp;'}</small></button>`;
   }).join('');
 
-  const t = planDay, items = (s.plan[t] || []).slice();
+  const t = planDay, items = dayItems(t);
   const rows = [
     ...fixedItems(t).map(f => ({ ...f, fixed: true })),
     ...items
@@ -178,16 +178,20 @@ function planTab() {
     return leg + (() => {
     if (it.fixed) return `<div class="plan-row fixed"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${it.emoji}</span><span class="plan-name">${safe(it.name)}</span></div>`;
     const cost = itemCost(it), pi = it.type === 'act' ? placeIndex(it.name) : -1;
+    if (planEdit === it.id) return editRow(it, days);
+    const going = it.shared ? goers(it.id) : [], mine = it.shared ? myRsvp(it.id) : null;
     return `<div class="plan-row"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${itemEmoji(it)}</span>
-      <span class="plan-name">${safe(it.name)}${cost ? `<small>${euro(cost)}</small>` : ''}</span>
+      <span class="plan-name">${safe(it.name)}${cost ? `<small>${euro(cost)}</small>` : ''}${joined() && !it.shared ? '<small>🔒 Sur ton téléphone seulement</small>' : ''}</span>
       ${pi >= 0 ? `<button class="xbtn" data-plan-map="${pi}" aria-label="Voir le trajet">🗺️</button>` : ''}
-      <button class="xbtn" data-plan-del="${safe(it.id)}" aria-label="Retirer">×</button></div>`;
+      <button class="xbtn" data-plan-edit="${safe(it.id)}" aria-label="Modifier ${safe(it.name)}">✎</button></div>
+      ${it.shared ? `<div class="rsvp"><div class="votes"><button class="pill ${mine === 1 ? 'active' : ''}" data-rsvp="${safe(it.id)}" data-v="1" aria-pressed="${mine === 1}">Je viens</button><button class="pill ${mine === 0 ? 'active' : ''}" data-rsvp="${safe(it.id)}" data-v="0" aria-pressed="${mine === 0}">Sans moi</button></div><span class="avs">${going.map(avatar).join('')}</span></div>` : joined() ? `<div class="rsvp"><button class="linkbtn" data-share-one="${safe(it.id)}">Partager avec le groupe</button></div>` : ''}`;
     })();
   }).join('') + (prev && prev !== h ? legHtml(prev, h, '🏨 Retour à l’hôtel :') : '') : '<p class="empty">Rien de prévu pour l’instant.</p>';
   setTimeout(fillLegs, 0);
 
   return `<h2 class="title">🗓️ Planning</h2>
-    <p class="sectionlead">Répartis tes activités et tes restos sur chaque jour du séjour.</p>
+    <p class="sectionlead">${joined() ? 'Le planning du groupe, à jour sur tous les téléphones.' : 'Répartis tes activités et tes restos sur chaque jour du séjour.'}</p>
+    ${joined() && lonelyPlan().length > 1 ? `<div class="card alert"><b>${lonelyPlan().length} étapes ne sont que sur ton téléphone</b><div class="today-actions"><button class="btn" data-share-all>Tout partager avec le groupe</button></div></div>` : ''}
     <div class="day-strip">${strip}</div>
     <div class="card">
       <div class="row plan-head"><div><div class="eyebrow2">Jour ${idx} / ${days.length}</div>
@@ -199,6 +203,7 @@ function planTab() {
           <div class="field"><label for="plan-what">Quoi ?</label><select id="plan-what" required>${planOptions()}</select></div>
           <div class="field" id="plan-note-field" hidden><label for="plan-note">Description</label><input id="plan-note" maxlength="80" placeholder="Ex. Plage, shopping, repos…"></div>
           <div class="field"><label for="plan-time">Heure (facultatif)</label><input id="plan-time" type="time"></div>
+          ${joined() ? `<label class="share-toggle"><input type="checkbox" id="plan-shared" ${s.planPrivate ? '' : 'checked'}> Pour tout le groupe</label>` : ''}
           <div class="row"><button type="button" class="btn secondary" data-plan-cancel>Annuler</button><button class="btn" type="submit">Ajouter</button></div>
         </form>` : `<button class="btn plan-add" data-plan-open>+ Ajouter à ce jour</button>`}
     </div>
@@ -208,11 +213,37 @@ function planTab() {
     <div class="card row"><span>Total planifié sur le séjour</span><b>${euro(total)}</b></div>`;
 }
 
-function addPlanItem(type, name, time) {
+function editRow(it, days) {
+  return `<form class="plan-form plan-edit" id="plan-edit-form" data-id="${safe(it.id)}"><b>${itemEmoji(it)} ${safe(it.name)}</b>
+    <div class="fieldgrid"><div class="field"><label for="pe-day">Jour</label><select id="pe-day">${days.map(d => `<option value="${d}" ${d === planDay ? 'selected' : ''}>${safe(dayLabel(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</option>`).join('')}</select></div>
+      <div class="field"><label for="pe-time">Heure</label><input id="pe-time" type="time" value="${safe(it.time || '')}"></div></div>
+    <div class="row"><button type="button" class="btn secondary" data-plan-cancel>Annuler</button><button class="btn" type="submit">Enregistrer</button></div>
+    <button type="button" class="linkbtn del" data-plan-del="${safe(it.id)}">${it.shared ? 'Retirer pour tout le groupe' : 'Retirer du planning'}</button></form>`;
+}
+const findPlan = id => [...lonelyPlan(), ...sharedPlan()].find(x => x.id === id);
+function removePlan(it) {
+  if (it.shared) { drop(it.id, 'plan'); return; }
+  s.plan[it.day] = (s.plan[it.day] || []).filter(x => x.id !== it.id);
+  if (!s.plan[it.day].length) delete s.plan[it.day];
+  save();
+}
+
+function addPlanItem(type, name, time, shared = joined() && !s.planPrivate) {
   const t = planDay;
   if (!t || !name) return;
-  (s.plan[t] = s.plan[t] || []).push({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type, name: String(name).slice(0, 80), time: /^\d\d:\d\d$/.test(time || '') ? time : '' });
+  const it = { type, name: String(name).slice(0, 80), time: /^\d\d:\d\d$/.test(time || '') ? time : '' };
+  if (shared) { const id = 'p:' + rid(10); put(id, 'plan', { day: t, ...it }); put(rsvpId(id), 'rsvp', { v: 1 }); return; }
+  (s.plan[t] = s.plan[t] || []).push({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...it });
   save();
+}
+// Lit le choix du menu « Quoi ? » (planning et votes).
+function readWhat() {
+  const v = document.getElementById('plan-what').value;
+  if (!v) return null;
+  const [type, ...rest] = v.split('|');
+  const name = (type === 'note' ? document.getElementById('plan-note').value.trim() : rest.join('|')).slice(0, 80);
+  if (!name) { document.getElementById('plan-note').focus(); return null; }
+  return { type, name };
 }
 
 // Écouteurs délégués, posés une seule fois.
@@ -220,14 +251,16 @@ function addPlanItem(type, name, time) {
   const box = document.getElementById('content');
   box.addEventListener('click', e => {
     const sub = e.target.closest('[data-sub]');
-    if (sub) { tab = sub.dataset.sub; render(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+    if (sub) { planEdit = null; planFormOpen = false; spendForm = null; tab = sub.dataset.sub; render(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
     if (tab !== 'plan') return;
     const day = e.target.closest('[data-day]');
-    if (day) { planDay = day.dataset.day; planFormOpen = false; render(); return; }
-    if (e.target.closest('[data-plan-open]')) { planFormOpen = true; render(); document.getElementById('plan-what')?.focus(); return; }
-    if (e.target.closest('[data-plan-cancel]')) { planFormOpen = false; render(); return; }
+    if (day) { planDay = day.dataset.day; planFormOpen = false; planEdit = null; render(); return; }
+    if (e.target.closest('[data-plan-open]')) { planFormOpen = true; planEdit = null; render(); document.getElementById('plan-what')?.focus(); return; }
+    if (e.target.closest('[data-plan-cancel]')) { planFormOpen = false; planEdit = null; render(); return; }
+    const ed = e.target.closest('[data-plan-edit]');
+    if (ed) { planEdit = ed.dataset.planEdit; planFormOpen = false; render(); return; }
     const del = e.target.closest('[data-plan-del]');
-    if (del) { const id = del.dataset.planDel; s.plan[planDay] = (s.plan[planDay] || []).filter(x => x.id !== id); if (!s.plan[planDay].length) delete s.plan[planDay]; save(); render(); return; }
+    if (del) { const it = findPlan(del.dataset.planDel); if (it && (!it.shared || confirm('Retirer cette étape pour tout le groupe ?'))) { removePlan(it); planEdit = null; render(); } return; }
     const quick = e.target.closest('[data-plan-quick]');
     if (quick) { addPlanItem('act', quick.dataset.planQuick, ''); render(); return; }
     const m = e.target.closest('[data-plan-map]');
@@ -241,14 +274,25 @@ function addPlanItem(type, name, time) {
     if (tab === 'plan' && e.target.id === 'plan-what') document.getElementById('plan-note-field').hidden = !e.target.value.startsWith('note|');
   });
   box.addEventListener('submit', e => {
-    if (tab !== 'plan' || e.target.id !== 'plan-form') return;
+    if (tab !== 'plan') return;
+    if (e.target.id === 'plan-edit-form') {
+      e.preventDefault();
+      const it = findPlan(e.target.dataset.id), day = document.getElementById('pe-day').value, time = document.getElementById('pe-time').value;
+      planEdit = null;
+      if (it) {
+        if (it.shared) put(it.id, 'plan', { day, time, type: it.type, name: it.name });
+        else { removePlan(it); (s.plan[day] = s.plan[day] || []).push({ id: it.id, type: it.type, name: it.name, time }); save(); }
+        planDay = day;
+      }
+      render(); return;
+    }
+    if (e.target.id !== 'plan-form') return;
     e.preventDefault();
-    const v = document.getElementById('plan-what').value;
-    if (!v) return;
-    const [type, ...rest] = v.split('|');
-    const name = type === 'note' ? document.getElementById('plan-note').value.trim() : rest.join('|');
-    if (!name) { document.getElementById('plan-note').focus(); return; }
-    addPlanItem(type, name, document.getElementById('plan-time').value);
+    const it = readWhat();
+    if (!it) return;
+    const box2 = document.getElementById('plan-shared');
+    if (box2) { s.planPrivate = !box2.checked; save(); }
+    addPlanItem(it.type, it.name, document.getElementById('plan-time').value);
     planFormOpen = false; render();
   });
 })();

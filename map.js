@@ -163,6 +163,7 @@ function saveHotel(h) {
 
 function setHotel(lat, lng, name) {
   saveHotel({ lat, lng, name });
+  onHotelSaved();
   mapPickHotel = false;
   document.getElementById('hotel-name').textContent = s.hotelLoc.name;
   document.getElementById('hotel-edit').textContent = 'Changer';
