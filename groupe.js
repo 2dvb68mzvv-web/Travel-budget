@@ -85,7 +85,7 @@ function sync() {
       syncState = 'ok'; g.at = Date.now();
       const before = merged(), ids = Object.keys(d.changed || {});
       for (const id of ids) if (d.changed[id]?.records && typeof d.changed[id].records === 'object') g.remote[id] = { etag: String(d.changed[id].etag), records: d.changed[id].records };
-      if (ids.length) { mergedCache = null; applyConf(); announce(before); }
+      if (ids.length) { mergedCache = null; applyConf(); announce(before); if (g.me && !merged().member.some(m => m.id === g.me)) { g.me = ''; toast('Ton prénom a été retiré du groupe. Tu peux y revenir depuis l’onglet Groupe.'); } }
       firstPull = false; saveGroup();
       if (ids.length) softRender();
       return true;
@@ -269,6 +269,11 @@ function enterAs(id, name) {
   if (s.nyeMeet && !confOf('c:nye')) onNyeMeet(s.nyeMeet);
   sync(); planDay = null; goTab(lonelyPlan().length ? 'plan' : 'group'); toast('Te voilà dans le groupe.');
 }
+async function leaveGroup() {
+  const used = merged().expense.some(e => e.payer === g.me || e.for.includes(g.me));
+  if (!used && confirm('Retirer aussi ton prénom de la liste du groupe ? Réponds Annuler si tu utilises Dubaiii sur un autre appareil.')) { drop(g.me, 'member'); await sync(); }
+  g = { code: '', device: rid(12), me: '', mine: {}, remote: {}, dirty: false, at: 0 }; mergedCache = null; syncState = ''; saveGroup(); render();
+}
 function groupTab() {
   if (!joined()) return joinTab();
   const ms = members(), used = new Set(merged().expense.flatMap(e => [e.payer, ...e.for]));
@@ -296,7 +301,7 @@ const homeTiles = () => tile('spend', '💸', joined() ? 'Comptes' : 'Groupe', j
     if (q('[data-copy-code]')) return copy(showCode(g.code), 'Code copié.');
     if (q('[data-copy-link]')) return copy(inviteLink(), 'Lien copié.');
     if (q('[data-sync]')) { sync().then(ok => { if (ok) toast('Tout est à jour.'); }); return; }
-    if (q('[data-leave]')) { if (!confirm(g.dirty ? 'Certains ajouts ne sont pas encore envoyés et seront perdus. Quitter quand même ?' : 'Quitter le groupe sur ce téléphone ? Le planning et les comptes restent pour les autres.')) return; g = { code: '', device: rid(12), me: '', mine: {}, remote: {}, dirty: false, at: 0 }; mergedCache = null; saveGroup(); render(); return; }
+    if (q('[data-leave]')) { if (!confirm(g.dirty ? 'Certains ajouts ne sont pas encore envoyés et seront perdus. Quitter quand même ?' : 'Quitter le groupe sur ce téléphone ? Le planning et les comptes restent pour les autres.')) return; leaveGroup(); return; }
     if (x = q('[data-member-del]')) { if (confirm(`Retirer ${memberName(x.dataset.memberDel)} du groupe ?`)) { drop(x.dataset.memberDel, 'member'); render(); } return; }
     if (q('[data-exp-new]')) { spendForm = {}; render(); document.getElementById('exp-amount').focus(); return; }
     if (q('[data-exp-cancel]')) { spendForm = null; render(); return; }
@@ -342,6 +347,7 @@ const homeTiles = () => tile('spend', '💸', joined() ? 'Comptes' : 'Groupe', j
 function startGroup() {
   const m = location.hash.match(/groupe=([\w-]+)/i);
   if (m) {
+    document.documentElement.dataset.invite = '1';
     history.replaceState(null, '', location.pathname + location.search);
     if (!joined() || (normCode(m[1]) !== g.code && confirm('Ce lien mène à un autre groupe. Quitter le groupe actuel et rejoindre celui-ci ?'))) { tab = 'group'; if (normCode(m[1]) === g.code) render(); else tryJoin(m[1]); }
     else goTab('group');

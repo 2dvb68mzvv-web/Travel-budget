@@ -6,6 +6,8 @@
   let seen = null;
   try { seen = localStorage.getItem(KEY); } catch {}
   if (seen === WHATSNEW_ID) return;
+  // Arrivée par un lien d'invitation : on laisse la place à l'inscription.
+  if (document.documentElement.dataset.invite) { try { localStorage.setItem(KEY, WHATSNEW_ID); } catch {} return; }
 
   const ic = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#06231e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const items = [
