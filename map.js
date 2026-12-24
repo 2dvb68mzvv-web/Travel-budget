@@ -102,7 +102,10 @@ async function initMap() {
   catch { box.innerHTML = '<div class="map-msg">Impossible de charger la carte. Vérifie ta connexion.</div>'; return; }
   if (tab !== 'map' || !document.getElementById('map')) return;
   box.innerHTML = '';
-  map = new maplibregl.Map({ container: box, style: MAP_STYLE, ...DUBAI_VIEW, maxPitch: 75, attributionControl: { compact: true } });
+  try { map = new maplibregl.Map({ container: box, style: MAP_STYLE, ...DUBAI_VIEW, maxPitch: 75, attributionControl: { compact: true } }); }
+  catch { // affichage 3D coupé (mode économie d'énergie, vieux téléphone) : la liste et Google Maps marchent toujours
+    map = null; box.innerHTML = '<div class="map-msg">Ce téléphone n’affiche pas la carte 3D pour l’instant. Choisis un lieu dans la liste, puis « Y aller avec Google Maps ».</div>'; return;
+  }
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   map.on('load', () => {
     add3dBuildings();
@@ -182,9 +185,9 @@ function selectPlace(i) {
 
 async function drawRoute() {
   paintPanel();
-  if (!map || !mapDest) return;
+  if (!mapDest) return;
   const h = mapOrigin(), d = mapDest;
-  if (!h) { map.flyTo({ center: [d.lng, d.lat], zoom: 15.5, pitch: 60 }); setRoute(null); return; }
+  if (!h) { map?.flyTo({ center: [d.lng, d.lat], zoom: 15.5, pitch: 60 }); setRoute(null); return; }
   const req = ++mapRouteReq;
   mapDest.loading = true; mapDest.route = null; mapDest.error = false; paintPanel();
   const server = mapMode === 'foot' ? 'routed-foot' : 'routed-car';
