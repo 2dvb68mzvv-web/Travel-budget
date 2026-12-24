@@ -14,6 +14,9 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Onglet Planning : activités, restos et notes jour par jour, avec heure, temps et distance de trajet entre chaque activité (depuis et vers l’hôtel), coût du jour, météo, jours spéciaux et lien vers la carte.
 - Onglet Carte : carte 3D de Dubaï (OpenFreeMap), hôtel à placer, trajet voiture ou à pied jusqu’au lieu choisi (OSRM), recherche de lieux (Nominatim), lien Google Maps.
 - Onglet Valise : apps utiles à Dubaï (transport, livraison, appels, sécurité) avec lien vers le store, et check-list par catégorie, éléments ajoutables et retirables.
+- Sur place (`today.js`) : accueil « Aujourd’hui » avec prochaine étape et heure de départ, Autour de moi (position gardée sur le téléphone), retour à l’hôtel avec adresse en arabe, urgences, 31 décembre.
+- Hors connexion (`sw.js`) : la dernière version est gardée sur le téléphone. À chaque publication, changer le numéro `?v=` dans `index.html` pour que tout le monde reçoive la mise à jour.
+- La date et l’heure du planning suivent toujours Dubaï.
 
 ## Données
 La V2 utilise `travel-budget-dubai-v2` et importe les données V1 `travel-budget-dubai-v1` si elles existent sur le **même navigateur et la même origine**. Les données ne se synchronisent pas entre appareils ou domaines GitHub Pages distincts. Les tarifs sont des **estimations budgétaires**, pas des prix vérifiés en direct.

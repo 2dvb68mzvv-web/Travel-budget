@@ -4,6 +4,10 @@
 
 /* ---------- Heure à Dubaï ---------- */
 const DXB_TZ = 'Asia/Dubai';
+const FR_TZ = 'Europe/Paris';
+// Date (AAAA-MM-JJ) et heure (HH:MM) à Dubaï, quel que soit le réglage du téléphone.
+const dxbDay = (d = new Date()) => new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
+const dxbHM = (d = new Date()) => new Date(d.getTime() + 4 * 3600e3).toISOString().slice(11, 16);
 
 function dubaiCard() {
   return `<div class="card dxb">
@@ -14,7 +18,7 @@ function dubaiCard() {
         <div class="note" id="dxb-date"></div>
       </div>
       <div class="dxb-local">
-        <small>Chez toi</small>
+        <small>En France</small>
         <b id="local-time">--:--</b>
         <small id="dxb-diff"></small>
       </div>
@@ -31,12 +35,10 @@ function dubaiClock() {
   el.textContent = hm(DXB_TZ);
   document.getElementById('dxb-date').textContent =
     now.toLocaleDateString('fr-FR', { timeZone: DXB_TZ, weekday: 'long', day: 'numeric', month: 'long' });
-  document.getElementById('local-time').textContent = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  // Dubaï est à UTC+4 toute l'année (pas d'heure d'été).
-  const diff = 4 + now.getTimezoneOffset() / 60;
-  const h = Math.trunc(diff), m = Math.round(Math.abs(diff - h) * 60);
-  const txt = diff === 0 ? 'Même heure'
-    : `Dubaï ${diff > 0 ? '+' : '−'}${Math.abs(h)} h${m ? String(m).padStart(2, '0') : ''}`;
+  document.getElementById('local-time').textContent = hm(FR_TZ);
+  // Dubaï est à UTC+4 toute l'année ; la France passe de +1 à +2 en été.
+  const fr = new Date(now.toLocaleString('en-US', { timeZone: FR_TZ })), ae = new Date(now.toLocaleString('en-US', { timeZone: DXB_TZ }));
+  const txt = `${Math.round((ae - fr) / 3600e3)} h de moins`;
   document.getElementById('dxb-diff').textContent = txt;
 }
 
@@ -104,11 +106,12 @@ function paintWeather() {
   const c = wx.current, d = wx.daily;
   const [icon, label] = wmo(c.weather_code, c.is_day);
   const arr = s.arrival || '', dep = s.departure || '';
+  const today = dxbDay(), i0 = Math.max(0, d.time.indexOf(today));
   const days = d.time.map((t, i) => {
-    if (d.temperature_2m_max[i] == null || d.temperature_2m_min[i] == null) return '';
+    if (t < today || d.temperature_2m_max[i] == null || d.temperature_2m_min[i] == null) return '';
     const [ic] = wmo(d.weather_code[i]);
     const inTrip = arr && dep && t >= arr && t <= dep;
-    const name = i === 0 ? 'Auj.' : new Date(t + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', timeZone: 'UTC' });
+    const name = t === today ? 'Auj.' : new Date(t + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', timeZone: 'UTC' });
     const num = Number(t.slice(8, 10));
     const rain = d.precipitation_probability_max?.[i];
     return `<div class="wx-day${inTrip ? ' trip' : ''}" title="${safe(t)}">
@@ -118,7 +121,7 @@ function paintWeather() {
     </div>`;
   }).join('');
   const tripVisible = arr && d.time.some(t => t >= arr && t <= dep);
-  const uv = d.uv_index_max?.[0];
+  const uv = d.uv_index_max?.[i0];
   el.innerHTML = `
     <div class="wx-now">
       <span class="wx-icon">${icon}</span>
