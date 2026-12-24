@@ -12,18 +12,18 @@ const telHref = n => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
 const goTab = t => { planFormOpen = false; planEdit = null; spendForm = null; tab = t; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
 const minutesOf = hm => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const hmOf = min => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-const frHM = hm => `${Number(hm.slice(0, 2))} h ${hm.slice(3, 5) === '00' ? '' : hm.slice(3, 5)}`.trim();
+const frHM = hm => `${Number(hm.slice(0, 2))} h ${hm.slice(3, 5) === '00' ? '' : hm.slice(3, 5)}`.trim().replace(/ /g, '\u00a0');
 const mapsDir = (dest, mode = 'driving') => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=${mode}`;
 
 /* ---------- Petit message en bas de l'écran ---------- */
-function toast(text, action, onAction) {
+function toast(text, action, onAction, ms = 0) {
   document.querySelector('.toast')?.remove();
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status');
   el.innerHTML = `<span>${safe(text)}</span>${action ? `<button type="button">${safe(action)}</button>` : ''}`;
   if (action) el.querySelector('button').addEventListener('click', () => { el.remove(); onAction(); });
   document.body.appendChild(el);
-  if (!action) setTimeout(() => el.remove(), 4200);
+  if (!action || ms) setTimeout(() => el.remove(), ms || 4200);
 }
 
 /* ---------- Position du téléphone ---------- */
@@ -54,7 +54,6 @@ const distText = km => km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` :
 const timedItems = t => [...fixedItems(t).map(f => ({ ...f, fixed: true })), ...dayItems(t)]
   .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
 const rowEmoji = it => it.fixed ? it.emoji : itemEmoji(it);
-const itemPlace = it => { const i = !it.fixed && it.type === 'act' ? placeIndex(it.name) : -1; return i < 0 ? null : { name: placeLabel(PLACES[i][0]), lat: PLACES[i][2], lng: PLACES[i][3], i }; };
 
 function nextStep() {
   const now = dxbHM();
@@ -71,19 +70,21 @@ function heroInner() {
   if (tripPhase() === 'after') return `${head}<h2 class="today-title">Retour à la maison.</h2><p class="note">Ton bilan et tes dépenses restent dans l’onglet Budget.</p>`;
   const it = nextStep();
   if (it) {
-    const left = minutesOf(it.time) - minutesOf(now), p = itemPlace(it);
+    const left = minutesOf(it.time) - minutesOf(now), p = itemPoint(it);
     let go = '';
     if (p) {
       const l = nextLeg?.k === legKey(hotel(), p) ? nextLeg.leg : null;
       if (l && l !== 'x') {
         const dur = Math.round(l.min), margin = Math.max(15, Math.round(dur / 2)), leave = Math.floor((minutesOf(it.time) - dur - margin) / 5) * 5;
-        go = `<p class="today-go">🚗 ${fmtDuration(dur)} depuis l’hôtel. ${leave <= minutesOf(now) ? '<b>Pars dès que possible.</b>' : `<b>Pars vers ${frHM(hmOf(leave))}</b>, pour garder ${margin} min de marge en cas de bouchons.`}</p>`;
+        go = `<p class="today-go">🚗 ${l.est ? 'Environ ' : ''}${fmtDuration(dur)} depuis l’hôtel. ${leave <= minutesOf(now) ? '<b>Pars dès que possible.</b>' : `<b>Pars vers ${frHM(hmOf(leave))}</b>, pour garder ${margin} min de marge en cas de bouchons.`}</p>`;
       }
+      if (p.custom) go = `<p class="today-place">📍 ${safe(p.name)}</p>` + go;
+      if (p.check) go += `<p class="note warning">${safe(p.check)} Vérifie sur ta réservation, puis précise le lieu avec ✎ dans le planning.</p>`;
     }
     return `${head}<p class="today-kicker">Prochaine étape · ${inText(left)}</p>
       <h2 class="today-title"><span>${rowEmoji(it)}</span> ${safe(it.name)}</h2>
       <p class="today-time">${frHM(it.time)}</p>${go}
-      <div class="today-actions">${p ? `<a class="btn" href="${mapsDir(p.name + ', Dubai')}" target="_blank" rel="noopener">Y aller</a>` : ''}<button class="btn secondary" data-go="plan">Voir le planning</button></div>`;
+      <div class="today-actions">${p ? `<a class="btn" href="${mapsDir(p.query)}" target="_blank" rel="noopener">Y aller</a>` : ''}<button class="btn secondary" data-go="plan">Voir le planning</button></div>`;
   }
   const loose = dayItems(t).filter(x => !x.time);
   if (loose.length) return `${head}<h2 class="today-title">Au programme, sans heure fixée</h2>
@@ -115,7 +116,7 @@ function todayHome() {
     <details class="more"><summary>Prénom, dates et prix du voyage</summary>${tripForm()}</details>`;
 }
 async function paintToday() {
-  const it = tripPhase() === 'during' ? nextStep() : null, p = it && itemPlace(it);
+  const it = tripPhase() === 'during' ? nextStep() : null, p = it && itemPoint(it);
   if (!p) return;
   const k = legKey(hotel(), p);
   if (nextLeg?.k !== k) { nextLeg = { k, leg: await getLeg(k) }; refreshHero(); }
@@ -255,7 +256,7 @@ function bindToday() {}
     const loc = e.target.closest('[data-locate]');
     if (loc) { const t = tab; loc.disabled = true; loc.textContent = 'Recherche de ta position…'; locateMe(loc.dataset.locate ? 0 : 60000).then(() => { if (tab === t) render(); }); return; }
     const near = e.target.closest('[data-near]');
-    if (near) { const [n, em, lat, lng] = PLACES[Number(near.dataset.near)]; mapFrom = 'me'; mapDest = { name: placeLabel(n), emoji: em, lat, lng, query: placeLabel(n) + ', Dubai' }; goTab('map'); return; }
+    if (near) { const pl = PLACES[Number(near.dataset.near)]; mapFrom = 'me'; mapDest = { name: placeLabel(pl[0]), emoji: pl[1], lat: pl[2], lng: pl[3], query: placeQuery(pl), check: PLACE_CHECK[pl[0]] }; goTab('map'); return; }
     const hs = e.target.closest('[data-hs]');
     if (hs) { hs.disabled = true; chooseHotel(hsFound[Number(hs.dataset.hs)]); return; }
     if (e.target.closest('[data-copy-hotel]')) {
