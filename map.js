@@ -39,8 +39,11 @@ const PLACES = [
 // Hôtel du séjour : Sheikh Zayed Rd, Al Sufouh 2, Dubai Internet City (position approximative, près du métro Dubai Internet City).
 const DEFAULT_HOTEL = { lat: 25.1030, lng: 55.1725, name: 'Hôtel · Sheikh Zayed Rd, Dubai Internet City' };
 const hotel = () => s.hotelLoc || DEFAULT_HOTEL;
+const mapOrigin = () => (mapFrom === 'me' && myPos) ? { ...myPos, name: 'Ma position' } : hotel();
 const placeLabel = n => n.replace(/ – (At The Top|Snow Premium|semaine|spectacle|Abu Dhabi)$/, '');
 
+// Position du téléphone : gardée en mémoire seulement, jamais enregistrée ni envoyée.
+let myPos = null, mapFrom = 'hotel', mapMeMarker = null;
 let map = null, mapMarkers = [], mapHotelMarker = null, mapDest = null, mapMode = 'car', mapPickHotel = false, mapRouteReq = 0;
 
 function loadMapLib() {
@@ -119,6 +122,13 @@ async function initMap() {
     mapMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map));
   });
   placeHotelMarker();
+  placeMeMarker();
+}
+
+function placeMeMarker() {
+  if (!map) return;
+  mapMeMarker?.remove(); mapMeMarker = null;
+  if (myPos) mapMeMarker = new maplibregl.Marker({ element: markerEl('', 'me') }).setLngLat([myPos.lng, myPos.lat]).addTo(map);
 }
 
 function add3dBuildings() {
@@ -135,7 +145,7 @@ function add3dBuildings() {
 function destroyMap() {
   if (!map) return;
   try { map.remove(); } catch {}
-  map = null; mapMarkers = []; mapHotelMarker = null; mapPickHotel = false;
+  map = null; mapMarkers = []; mapHotelMarker = null; mapMeMarker = null; mapPickHotel = false;
 }
 
 function placeHotelMarker() {
@@ -146,9 +156,13 @@ function placeHotelMarker() {
   mapHotelMarker = new maplibregl.Marker({ element: markerEl('🏨', 'hotel') }).setLngLat([h.lng, h.lat]).addTo(map);
 }
 
-function setHotel(lat, lng, name) {
-  s.hotelLoc = { lat, lng, name: String(name).slice(0, 120) };
+function saveHotel(h) {
+  s.hotelLoc = { lat: Number(h.lat), lng: Number(h.lng), name: String(h.name || 'Mon hôtel').slice(0, 120), address: String(h.address || '').slice(0, 240), ar: String(h.ar || '').slice(0, 240), phone: String(h.phone || '').slice(0, 30) };
   save();
+}
+
+function setHotel(lat, lng, name) {
+  saveHotel({ lat, lng, name });
   mapPickHotel = false;
   document.getElementById('hotel-name').textContent = s.hotelLoc.name;
   document.getElementById('hotel-edit').textContent = 'Changer';
@@ -168,7 +182,7 @@ function selectPlace(i) {
 async function drawRoute() {
   paintPanel();
   if (!map || !mapDest) return;
-  const h = hotel(), d = mapDest;
+  const h = mapOrigin(), d = mapDest;
   if (!h) { map.flyTo({ center: [d.lng, d.lat], zoom: 15.5, pitch: 60 }); setRoute(null); return; }
   const req = ++mapRouteReq;
   mapDest.loading = true; mapDest.route = null; mapDest.error = false; paintPanel();
@@ -205,16 +219,17 @@ function fmtDuration(min) {
 function paintPanel() {
   const p = document.getElementById('map-panel');
   if (!p) return;
-  const d = mapDest, h = hotel();
+  const d = mapDest, h = mapOrigin(), me = mapFrom === 'me' && myPos;
   if (mapPickHotel) { p.innerHTML = '<p class="map-hint">👆 Touche la carte à l’endroit de ton hôtel.</p>'; return; }
-  if (!d) { p.innerHTML = `<p class="map-hint">${h ? 'Touche un lieu sur la carte ou dans la liste pour voir le trajet depuis ton hôtel.' : 'Place d’abord ton hôtel, puis touche un lieu pour voir le trajet.'}</p>`; return; }
-  const gm = h ? `https://www.google.com/maps/dir/?api=1&origin=${h.lat},${h.lng}&destination=${encodeURIComponent(d.query || `${d.lat},${d.lng}`)}&travelmode=${mapMode === 'foot' ? 'walking' : 'driving'}` : '';
+  if (!d) { p.innerHTML = `<p class="map-hint">${h ? 'Touche un lieu sur la carte ou dans la liste pour voir le trajet depuis ton hôtel ou depuis ta position.' : 'Place d’abord ton hôtel, puis touche un lieu pour voir le trajet.'}</p>`; return; }
+  const gm = h ? `https://www.google.com/maps/dir/?api=1${me ? '' : `&origin=${h.lat},${h.lng}`}&destination=${encodeURIComponent(d.query || `${d.lat},${d.lng}`)}&travelmode=${mapMode === 'foot' ? 'walking' : 'driving'}` : '';
   let info;
   if (!h) info = '<p class="note">Place ton hôtel pour voir le trajet.</p>';
   else if (d.loading) info = '<p class="note">Calcul du trajet…</p>';
   else if (d.route) info = `<div class="map-stats"><div><b>${fmtDuration(d.route.min)}</b><small>${mapMode === 'foot' ? 'à pied' : 'en voiture, sans bouchons'}</small></div><div><b>${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(d.route.km)} km</b><small>distance</small></div></div>`;
   else info = '<p class="note">Trajet indisponible (pas de connexion ?). La ligne pointillée montre la direction.</p>';
   p.innerHTML = `<div class="row"><div class="map-dest">${d.emoji || '📍'} <b>${safe(d.name)}</b></div><button class="xbtn" data-map-close aria-label="Fermer">×</button></div>
+    <div class="pillbar map-modes"><button class="pill ${me ? '' : 'active'}" data-map-from="hotel">🏨 Depuis l’hôtel</button><button class="pill ${me ? 'active' : ''}" data-map-from="me">📍 Depuis ma position</button></div>
     ${h ? `<div class="pillbar map-modes"><button class="pill ${mapMode === 'car' ? 'active' : ''}" data-map-mode="car">🚗 Voiture</button><button class="pill ${mapMode === 'foot' ? 'active' : ''}" data-map-mode="foot">🚶 À pied</button></div>` : ''}
     ${info}
     ${h ? `<a class="btn map-go" href="${gm}" target="_blank" rel="noopener">Y aller avec Google Maps</a>` : '<button class="btn" data-hotel-place>Placer mon hôtel</button>'}`;
@@ -271,6 +286,12 @@ function bindMapUi() {
         drawRoute();
         document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+      return;
+    }
+    const from = e.target.closest('[data-map-from]');
+    if (from) {
+      if (from.dataset.mapFrom === 'hotel') { mapFrom = 'hotel'; drawRoute(); }
+      else locateMe().then(ok => { if (!ok || tab !== 'map') return; mapFrom = 'me'; placeMeMarker(); drawRoute(); });
       return;
     }
     const mode = e.target.closest('[data-map-mode]');

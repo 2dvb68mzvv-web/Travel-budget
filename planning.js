@@ -4,7 +4,7 @@
 
 /* ---------- Onglets regroupés ---------- */
 const NAV_GROUPS = {
-  home: [['home', '']],
+  home: [['home', ''], ['around', ''], ['hotel', ''], ['infos', ''], ['nye', '']],
   plan: [['plan', '']],
   picks: [['activities', '🏎️ Activités'], ['food', '🍔 Bouffe']],
   map: [['map', '']],
@@ -17,6 +17,7 @@ const openNav = g => navLast[g] || NAV_GROUPS[g][0][0];
 
 function subBar() {
   const g = navOf(tab), subs = NAV_GROUPS[g];
+  if (g === 'home') return tab === 'home' ? '' : '<button class="backbtn" data-sub="home">‹ Accueil</button>';
   navLast[g] = tab;
   if (subs.length < 2) return '';
   return `<div class="segbar" role="tablist">${subs.map(([id, label]) =>
@@ -52,6 +53,9 @@ const itemEmoji = it => it.type === 'food' ? '🍽️' : it.type === 'act' ? (PL
 const placeIndex = name => PLACES.findIndex(p => p[0] === name);
 const allPlanned = () => Object.values(s.plan).flat();
 const plannedCount = (type, name) => allPlanned().filter(x => x.type === type && x.name === name).length;
+
+// Étapes d'un jour (celles du groupe s'y ajoutent dans groupe.js).
+function dayItems(t) { return s.plan[t] || []; }
 
 function fixedItems(t) {
   const list = [];
@@ -92,6 +96,19 @@ const fmtKm = km => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: km <
 const legText = l => l && l !== 'x' ? `🚗 ${fmtDuration(l.min)} · ${fmtKm(l.km)}` : l === 'x' ? '🚗 trajet indisponible' : '🚗 calcul du trajet…';
 let legsBusy = false;
 
+async function getLeg(k) {
+  if (legs[k]) return legs[k];
+  const [la, lo, lb, lob] = k.split(',');
+  try {
+    const d = await fetchJson(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${lo},${la};${lob},${lb}?overview=false`);
+    const r = d?.routes?.[0];
+    if (!r) return 'x';
+    legs[k] = { km: r.distance / 1000, min: r.duration / 60 };
+    try { localStorage.setItem(LEG_KEY, JSON.stringify(legs)); } catch {}
+    return legs[k];
+  } catch { return 'x'; }
+}
+
 async function fillLegs() {
   if (legsBusy) return;
   legsBusy = true;
@@ -99,16 +116,8 @@ async function fillLegs() {
     for (;;) {
       const el = [...document.querySelectorAll('[data-leg]')].find(x => !legs[x.dataset.leg]);
       if (!el) break;
-      const k = el.dataset.leg, [la, lo, lb, lob] = k.split(',');
-      let res = 'x';
-      try {
-        const d = await fetchJson(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${lo},${la};${lob},${lb}?overview=false`);
-        const r = d?.routes?.[0];
-        if (r) res = { km: r.distance / 1000, min: r.duration / 60 };
-      } catch {}
+      const k = el.dataset.leg, res = await getLeg(k);
       if (res === 'x') { document.querySelectorAll(`[data-leg="${k}"]`).forEach(x => { x.textContent = legText('x'); x.removeAttribute('data-leg'); }); continue; }
-      legs[k] = res;
-      try { localStorage.setItem(LEG_KEY, JSON.stringify(legs)); } catch {}
       document.querySelectorAll(`[data-leg="${k}"]`).forEach(x => { x.textContent = legText(res); });
       paintTravelTotal();
     }
@@ -130,7 +139,7 @@ function planTab() {
   s.plan = normPlan(s.plan);
   const days = tripDays();
   if (!days.length) return `<h2 class="title">🗓️ Planning</h2><div class="card"><p class="empty">Renseigne tes dates d’arrivée et de départ dans l’Accueil.</p></div>`;
-  const today = iso(new Date());
+  const today = dxbDay();
   if (!days.includes(planDay)) planDay = days.includes(today) ? today : days[0];
   const total = days.reduce((v, t) => v + (s.plan[t] || []).reduce((a, it) => a + itemCost(it), 0), 0);
 
