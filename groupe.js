@@ -23,7 +23,7 @@ const DAY_RE = /^\d{4}-\d\d-\d\d$/, HM_RE = /^\d\d:\d\d$/;
 // Vérifie chaque élément reçu : tout ce qui n'a pas la forme attendue est ignoré.
 const CLEAN = {
   member: d => str(d.name, 30) ? { name: str(d.name, 30), c: Number.isInteger(d.c) && d.c >= 0 ? d.c % 8 : 0 } : null,
-  plan: d => DAY_RE.test(d.day) && ['act', 'food', 'note'].includes(d.type) && str(d.name, 80) ? { day: d.day, time: HM_RE.test(d.time) ? d.time : '', type: d.type, name: str(d.name, 80) } : null,
+  plan: d => DAY_RE.test(d.day) && ['act', 'food', 'note'].includes(d.type) && str(d.name, 80) ? { day: d.day, time: HM_RE.test(d.time) ? d.time : '', type: d.type, name: str(d.name, 80), ...(cleanLoc(d.loc) ? { loc: cleanLoc(d.loc) } : {}) } : null,
   rsvp: d => ({ v: d.v === 1 ? 1 : 0 }),
   idea: d => ['act', 'food', 'note'].includes(d.type) && str(d.name, 80) ? { type: d.type, name: str(d.name, 80) } : null,
   vote: d => ({ v: d.v === 1 ? 1 : d.v === -1 ? -1 : 0 }),
@@ -138,7 +138,7 @@ const myRsvp = id => merged().rsvp.find(r => r.id === rsvpId(id))?.v;
 const lonelyPlan = () => Object.entries(s.plan).flatMap(([day, l]) => l.map(it => ({ ...it, day })));
 function sharePersonal(list) {
   for (const it of list) {
-    if (!merged().plan.some(p => p.day === it.day && p.type === it.type && p.name === it.name)) { const id = 'p:' + rid(10); put(id, 'plan', { day: it.day, time: it.time || '', type: it.type, name: it.name }); put(rsvpId(id), 'rsvp', { v: 1 }); }
+    if (!merged().plan.some(p => p.day === it.day && p.type === it.type && p.name === it.name)) { const id = 'p:' + rid(10); put(id, 'plan', { day: it.day, time: it.time || '', type: it.type, name: it.name, ...(cleanLoc(it.loc) ? { loc: cleanLoc(it.loc) } : {}) }); put(rsvpId(id), 'rsvp', { v: 1 }); }
     s.plan[it.day] = (s.plan[it.day] || []).filter(x => x.id !== it.id);
     if (!s.plan[it.day].length) delete s.plan[it.day];
   }

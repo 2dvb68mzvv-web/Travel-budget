@@ -49,8 +49,21 @@ function itemCost(it) {
   if (it.type === 'food') { const f = FOOD.find(([n]) => n === it.name); return f ? foodPrice(f[0], f[1]) * clampPeople(s.foodPeople) : 0; }
   return 0;
 }
-const itemEmoji = it => it.type === 'food' ? '🍽️' : it.type === 'act' ? (PLACES.find(p => p[0] === it.name)?.[1] || '🎟️') : '📝';
-const placeIndex = name => PLACES.findIndex(p => p[0] === name);
+const itemEmoji = it => it.type === 'food' ? '🍽️' : it.type === 'act' ? (PLACE_ALIAS[it.name]?.[1] || PLACES[placeIndex(it.name)]?.[1] || '🎟️') : '📝';
+// Lieu d'une étape : celui précisé à la main, sinon celui de l'activité.
+const cleanLoc = l => l && Number.isFinite(Number(l.lat)) && Number.isFinite(Number(l.lng)) && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180 ? { lat: Number(l.lat), lng: Number(l.lng), name: String(l.name || 'Lieu choisi').slice(0, 120) } : null;
+function itemPoint(it) {
+  if (it.fixed) return null;
+  const l = cleanLoc(it.loc);
+  if (l) return { ...l, query: `${l.lat},${l.lng}`, custom: true };
+  const p = it.type === 'act' ? PLACES[placeIndex(it.name)] : null;
+  return p ? { name: placeLabel(p[0]), lat: p[2], lng: p[3], query: placeQuery(p), check: PLACE_CHECK[it.name] || '' } : null;
+}
+// Estimation quand le service de trajets ne répond pas (hors connexion, par exemple).
+function estimateLeg(a, b, mode = 'car') {
+  const km = distKm(a, b) * 1.22, speed = mode === 'foot' ? 4.8 : km < 12 ? 40 : km < 45 ? 55 : 85;
+  return { km, min: km / speed * 60, est: true };
+}
 const allPlanned = () => [...Object.values(s.plan).flat(), ...sharedPlan()];
 const plannedCount = (type, name) => allPlanned().filter(x => x.type === type && x.name === name).length;
 
@@ -93,20 +106,21 @@ let legs = {};
 try { legs = JSON.parse(localStorage.getItem(LEG_KEY) || '{}') || {}; } catch { legs = {}; }
 const legKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map(x => Number(x).toFixed(4)).join(',');
 const fmtKm = km => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: km < 10 ? 1 : 0 }).format(km) + ' km';
-const legText = l => l && l !== 'x' ? `🚗 ${fmtDuration(l.min)} · ${fmtKm(l.km)}` : l === 'x' ? '🚗 trajet indisponible' : '🚗 calcul du trajet…';
+const legText = l => l && l !== 'x' ? `🚗 ${l.est ? '≈ ' : ''}${fmtDuration(l.min)} · ${fmtKm(l.km)}` : l === 'x' ? '🚗 trajet indisponible' : '🚗 calcul du trajet…';
 let legsBusy = false;
 
 async function getLeg(k) {
-  if (legs[k]) return legs[k];
+  if (legs[k] && !(legs[k].est && Date.now() - legs[k].at > 60000)) return legs[k];
   const [la, lo, lb, lob] = k.split(',');
-  try {
-    const d = await fetchJson(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${lo},${la};${lob},${lb}?overview=false`);
+  for (const base of ['https://routing.openstreetmap.de/routed-car', 'https://router.project-osrm.org']) try {
+    const d = await fetchJson(`${base}/route/v1/driving/${lo},${la};${lob},${lb}?overview=false`);
     const r = d?.routes?.[0];
-    if (!r) return 'x';
+    if (!r) continue;
     legs[k] = { km: r.distance / 1000, min: r.duration / 60 };
-    try { localStorage.setItem(LEG_KEY, JSON.stringify(legs)); } catch {}
+    try { localStorage.setItem(LEG_KEY, JSON.stringify(Object.fromEntries(Object.entries(legs).filter(([, l]) => !l.est)))); } catch {}
     return legs[k];
-  } catch { return 'x'; }
+  } catch {}
+  return legs[k] = { ...estimateLeg({ lat: Number(la), lng: Number(lo) }, { lat: Number(lb), lng: Number(lob) }), at: Date.now() };
 }
 
 async function fillLegs() {
@@ -173,16 +187,16 @@ function planTab() {
   };
   const list = rows.length ? rows.map(it => {
     let leg = '';
-    const pi0 = !it.fixed && it.type === 'act' ? placeIndex(it.name) : -1;
-    if (pi0 >= 0 && prev) { const pt = { lat: PLACES[pi0][2], lng: PLACES[pi0][3] }; leg = legHtml(prev, pt, prev === h ? '🏨 Depuis l’hôtel :' : ''); prev = pt; }
+    const pt = itemPoint(it);
+    if (pt && prev) { leg = legHtml(prev, pt, prev === h ? '🏨 Depuis l’hôtel :' : ''); prev = pt; }
     return leg + (() => {
     if (it.fixed) return `<div class="plan-row fixed"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${it.emoji}</span><span class="plan-name">${safe(it.name)}</span></div>`;
-    const cost = itemCost(it), pi = it.type === 'act' ? placeIndex(it.name) : -1;
+    const cost = itemCost(it);
     if (planEdit === it.id) return editRow(it, days);
     const going = it.shared ? goers(it.id) : [], mine = it.shared ? myRsvp(it.id) : null;
     return `<div class="plan-row"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${itemEmoji(it)}</span>
-      <span class="plan-name">${safe(it.name)}${cost ? `<small>${euro(cost)}</small>` : ''}${joined() && !it.shared ? '<small>🔒 Sur ton téléphone seulement</small>' : ''}</span>
-      ${pi >= 0 ? `<button class="xbtn" data-plan-map="${pi}" aria-label="Voir le trajet">🗺️</button>` : ''}
+      <span class="plan-name">${safe(it.name)}${cost ? `<small>${euro(cost)}</small>` : ''}${pt?.custom ? `<small>📍 ${safe(pt.name)}</small>` : pt?.check ? '<small class="warning">📍 Départ à vérifier</small>' : ''}${joined() && !it.shared ? '<small>🔒 Sur ton téléphone seulement</small>' : ''}</span>
+      ${pt ? `<button class="xbtn" data-plan-map="${safe(it.id)}" aria-label="Voir le trajet">🗺️</button>` : ''}
       <button class="xbtn" data-plan-edit="${safe(it.id)}" aria-label="Modifier ${safe(it.name)}">✎</button></div>
       ${it.shared ? `<div class="rsvp"><div class="votes"><button class="pill ${mine === 1 ? 'active' : ''}" data-rsvp="${safe(it.id)}" data-v="1" aria-pressed="${mine === 1}">Je viens</button><button class="pill ${mine === 0 ? 'active' : ''}" data-rsvp="${safe(it.id)}" data-v="0" aria-pressed="${mine === 0}">Sans moi</button></div><span class="avs">${going.map(avatar).join('')}</span></div>` : joined() ? `<div class="rsvp"><button class="linkbtn" data-share-one="${safe(it.id)}">Partager avec le groupe</button></div>` : ''}`;
     })();
@@ -213,10 +227,31 @@ function planTab() {
     <div class="card row"><span>Total planifié sur le séjour</span><b>${euro(total)}</b></div>`;
 }
 
+// Lieu en cours de choix dans le formulaire : undefined = inchangé, null = retiré.
+let peLoc, peFound = [];
+function locNow(it) {
+  const l = peLoc === undefined ? cleanLoc(it.loc) : peLoc, base = itemPoint({ ...it, loc: null });
+  if (l) return `📍 ${safe(l.name)} <button type="button" class="linkbtn" data-pe-clear>Retirer</button>`;
+  return base ? `📍 ${safe(base.name)}${base.check ? `. ${safe(base.check)} Vérifie sur ta réservation.` : ''}` : 'Aucun lieu : ajoute-le pour voir le trajet.';
+}
+async function searchStep() {
+  const q = document.getElementById('pe-loc').value.trim(), out = document.getElementById('pe-results');
+  if (q.length < 3) return;
+  out.innerHTML = '<p class="note">Recherche…</p>';
+  try {
+    const r = await fetchJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=fr,en&viewbox=54.3,25.6,56.2,24.2&bounded=1&q=${encodeURIComponent(q)}`);
+    peFound = Array.isArray(r) ? r : [];
+    if (!document.getElementById('pe-results')) return;
+    out.innerHTML = peFound.length ? peFound.map((x, i) => `<button type="button" class="map-result" data-pe="${i}"><b>${safe(x.name || x.display_name.split(',')[0])}</b><small>${safe(x.display_name.split(',').slice(1, 4).join(',').trim())}</small></button>`).join('') : '<p class="note">Aucun lieu trouvé. Essaie avec moins de mots, ou le nom du quartier.</p>';
+  } catch { if (document.getElementById('pe-results')) out.innerHTML = '<p class="note warning">Recherche impossible sans connexion.</p>'; }
+}
+
 function editRow(it, days) {
   return `<form class="plan-form plan-edit" id="plan-edit-form" data-id="${safe(it.id)}"><b>${itemEmoji(it)} ${safe(it.name)}</b>
     <div class="fieldgrid"><div class="field"><label for="pe-day">Jour</label><select id="pe-day">${days.map(d => `<option value="${d}" ${d === planDay ? 'selected' : ''}>${safe(dayLabel(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</option>`).join('')}</select></div>
       <div class="field"><label for="pe-time">Heure</label><input id="pe-time" type="time" value="${safe(it.time || '')}"></div></div>
+    <div class="field"><label for="pe-loc">Lieu exact</label><p class="pe-loc-now" id="pe-loc-now">${locNow(it)}</p>
+      <div class="pe-loc-row"><input id="pe-loc" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nom ou adresse du rendez-vous"><button type="button" class="btn secondary small" data-pe-search>Chercher</button></div><div id="pe-results"></div></div>
     <div class="row"><button type="button" class="btn secondary" data-plan-cancel>Annuler</button><button class="btn" type="submit">Enregistrer</button></div>
     <button type="button" class="linkbtn del" data-plan-del="${safe(it.id)}">${it.shared ? 'Retirer pour tout le groupe' : 'Retirer du planning'}</button></form>`;
 }
@@ -258,30 +293,41 @@ function readWhat() {
     if (e.target.closest('[data-plan-open]')) { planFormOpen = true; planEdit = null; render(); document.getElementById('plan-what')?.focus(); return; }
     if (e.target.closest('[data-plan-cancel]')) { planFormOpen = false; planEdit = null; render(); return; }
     const ed = e.target.closest('[data-plan-edit]');
-    if (ed) { planEdit = ed.dataset.planEdit; planFormOpen = false; render(); return; }
+    if (ed) { planEdit = ed.dataset.planEdit; peLoc = undefined; planFormOpen = false; render(); return; }
+    if (e.target.closest('[data-pe-search]')) { searchStep(); return; }
+    const pick = e.target.closest('[data-pe]'), clear = e.target.closest('[data-pe-clear]');
+    if (pick || clear) {
+      const x = pick && peFound[Number(pick.dataset.pe)];
+      peLoc = x ? cleanLoc({ lat: x.lat, lng: x.lon, name: x.name || x.display_name.split(',')[0] }) : null;
+      document.getElementById('pe-loc-now').innerHTML = locNow(findPlan(planEdit)); document.getElementById('pe-results').innerHTML = ''; document.getElementById('pe-loc').value = '';
+      return;
+    }
     const del = e.target.closest('[data-plan-del]');
     if (del) { const it = findPlan(del.dataset.planDel); if (it && (!it.shared || confirm('Retirer cette étape pour tout le groupe ?'))) { removePlan(it); planEdit = null; render(); } return; }
     const quick = e.target.closest('[data-plan-quick]');
     if (quick) { addPlanItem('act', quick.dataset.planQuick, ''); render(); return; }
     const m = e.target.closest('[data-plan-map]');
     if (m) {
-      const [n, em, lat, lng] = PLACES[Number(m.dataset.planMap)];
-      mapDest = { name: placeLabel(n), emoji: em, lat, lng, query: placeLabel(n) + ', Dubai' };
+      const it = findPlan(m.dataset.planMap), pt = it && itemPoint(it);
+      if (!pt) return;
+      mapDest = { name: pt.custom ? pt.name : placeLabel(it.name), emoji: itemEmoji(it), lat: pt.lat, lng: pt.lng, query: pt.query, check: pt.check };
       tab = 'map'; render(); window.scrollTo({ top: 0, behavior: 'instant' });
     }
   });
   box.addEventListener('change', e => {
     if (tab === 'plan' && e.target.id === 'plan-what') document.getElementById('plan-note-field').hidden = !e.target.value.startsWith('note|');
   });
+  box.addEventListener('keydown', e => { if (e.target.id === 'pe-loc' && e.key === 'Enter') { e.preventDefault(); searchStep(); } });
   box.addEventListener('submit', e => {
     if (tab !== 'plan') return;
     if (e.target.id === 'plan-edit-form') {
       e.preventDefault();
       const it = findPlan(e.target.dataset.id), day = document.getElementById('pe-day').value, time = document.getElementById('pe-time').value;
-      planEdit = null;
+      const loc = peLoc === undefined ? cleanLoc(it?.loc) : peLoc, more = loc ? { loc } : {};
+      planEdit = null; peLoc = undefined;
       if (it) {
-        if (it.shared) put(it.id, 'plan', { day, time, type: it.type, name: it.name });
-        else { removePlan(it); (s.plan[day] = s.plan[day] || []).push({ id: it.id, type: it.type, name: it.name, time }); save(); }
+        if (it.shared) put(it.id, 'plan', { day, time, type: it.type, name: it.name, ...more });
+        else { removePlan(it); (s.plan[day] = s.plan[day] || []).push({ id: it.id, type: it.type, name: it.name, time, ...more }); save(); }
         planDay = day;
       }
       render(); return;

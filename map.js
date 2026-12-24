@@ -34,13 +34,42 @@ const PLACES = [
   ['Dubai Safari Park', '🦒', 25.1757, 55.4565],
   ['Motiongate Dubai', '🎬', 24.9236, 55.0076],
   ['Grande Mosquée Sheikh Zayed – Abu Dhabi', '🕌', 24.4128, 54.4750],
+  ['The Lost World Aquarium', '🐠', 25.1318, 55.1185],
+  ['Topgolf Dubai', '⛳', 25.0822, 55.1610],
+  ['Karting Dubai', '🏎️', 25.0442, 55.2379, 'Dubai Kartdrome'],
+  ['Nikki Beach Dubai', '🍹', 25.2475, 55.2556],
+  ['Dubai Outlet Mall', '👟', 25.0714, 55.4009],
+  ['Palm Jumeirah Boardwalk', '🌅', 25.1340, 55.1160, 'The Palm Jumeirah Boardwalk, Dubai'],
+  ['Jet-ski SeaRide – 30 min', '🌊', 25.2111, 55.2439, '25.2111,55.2439'],
+  ['Quad Yamaha Raptor 700R – 30 min', '🏜️', 24.9597, 55.7133, '24.9597,55.7133'],
+  ['Hélicoptère – 12 min', '🚁', 25.1304, 55.1171, 'Atlantis The Palm, Dubai'],
+  ['Yacht partagé', '⛴️', 25.0725, 55.1362, 'Dubai Marina Yacht Club'],
   ['Aéroport DXB', '✈️', 25.2532, 55.3657]
 ];
+// Activités qui se passent au même endroit qu'un lieu déjà sur la carte.
+const PLACE_ALIAS = {
+  'Sky Views Edge Walk': ['Sky Views Observatory', '🧗'],
+  'Global Village – week-end': ['Global Village – semaine', '🎪'],
+  'Dubai Dolphinarium – oiseaux': ['Dubai Dolphinarium – spectacle', '🦜'],
+  'Balade autour du Burj Khalifa': ['Dubai Fountain', '🚶'],
+  'Croisière touristique Dubai Marina': ['Dubai Marina Walk', '🛳️']
+};
+// Le départ dépend du prestataire réservé : position par défaut, à préciser dans le planning.
+const PLACE_CHECK = {
+  'Jet-ski SeaRide – 30 min': 'Départ prévu au port de pêche de Jumeirah 1.',
+  'Quad Yamaha Raptor 700R – 30 min': 'Départ habituel : désert d’Al Badayer. Certains prestataires viennent te chercher.',
+  'Hélicoptère – 12 min': 'Deux héliports possibles : Atlantis The Palm ou Dubai Police Academy. Arrive 45 à 60 min avant le vol.',
+  'Yacht partagé': 'Départ habituel : Dubai Marina.',
+  'Croisière touristique Dubai Marina': 'Départ habituel : Dubai Marina.'
+};
+const placeIndex = name => { const n = PLACE_ALIAS[name]?.[0] || name; return PLACES.findIndex(p => p[0] === n); };
+const placeQuery = p => p[4] || placeLabel(p[0]) + ', Dubai';
+const placePicked = n => [n, ...Object.keys(PLACE_ALIAS).filter(k => PLACE_ALIAS[k][0] === n)].some(k => (Number(s.activities?.[k]) || 0) > 0 || (typeof allPlanned === 'function' && allPlanned().some(x => x.name === k)));
 // Hôtel du séjour : Sheikh Zayed Rd, Al Sufouh 2, Dubai Internet City (position approximative, près du métro Dubai Internet City).
 const DEFAULT_HOTEL = { lat: 25.1030, lng: 55.1725, name: 'Hôtel · Sheikh Zayed Rd, Dubai Internet City' };
 const hotel = () => s.hotelLoc || DEFAULT_HOTEL;
 const mapOrigin = () => (mapFrom === 'me' && myPos) ? { ...myPos, name: 'Ma position' } : hotel();
-const placeLabel = n => n.replace(/ – (At The Top|Snow Premium|semaine|spectacle|Abu Dhabi)$/, '');
+const placeLabel = n => n.replace(/ – (At The Top|Snow Premium|semaine|spectacle|Abu Dhabi|\d+ min)$/, '');
 
 // Position du téléphone : gardée en mémoire seulement, jamais enregistrée ni envoyée.
 let myPos = null, mapFrom = 'hotel', mapMeMarker = null;
@@ -82,8 +111,8 @@ function mapTab() {
       <div id="place-results"></div>
     </div>
     <div class="card"><h3>Lieux</h3><div class="map-places">${PLACES.map(([n, e], i) =>
-      `<button class="map-chip${(Number(s.activities?.[n]) || 0) > 0 ? ' picked' : ''}" data-place="${i}">${e} ${safe(placeLabel(n))}</button>`).join('')}</div>
-      <p class="note">En surbrillance : les activités choisies dans ton budget. Positions approximatives.</p></div>`;
+      `<button class="map-chip${placePicked(n) ? ' picked' : ''}" data-place="${i}">${e} ${safe(placeLabel(n))}</button>`).join('')}</div>
+      <p class="note">En surbrillance : ce que tu as choisi ou mis au planning. Positions approximatives.</p></div>`;
 }
 
 function markerEl(emoji, cls) {
@@ -119,7 +148,7 @@ async function initMap() {
     if (mapPickHotel) { setHotel(e.lngLat.lat, e.lngLat.lng, 'Position choisie sur la carte'); }
   });
   PLACES.forEach(([n, e, lat, lng], i) => {
-    const el = markerEl(e, (Number(s.activities?.[n]) || 0) > 0 ? 'picked' : '');
+    const el = markerEl(e, placePicked(n) ? 'picked' : '');
     el.title = placeLabel(n);
     el.addEventListener('click', ev => { ev.stopPropagation(); if (!mapPickHotel) selectPlace(i); });
     mapMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map));
@@ -179,7 +208,7 @@ function setHotel(lat, lng, name) {
 
 function selectPlace(i) {
   const [n, e, lat, lng] = PLACES[i];
-  mapDest = { name: placeLabel(n), emoji: e, lat, lng, query: placeLabel(n) + ', Dubai' };
+  mapDest = { name: placeLabel(n), emoji: e, lat, lng, query: placeQuery(PLACES[i]), check: PLACE_CHECK[n] };
   drawRoute();
 }
 
@@ -189,7 +218,7 @@ async function drawRoute() {
   const h = mapOrigin(), d = mapDest;
   if (!h) { map?.flyTo({ center: [d.lng, d.lat], zoom: 15.5, pitch: 60 }); setRoute(null); return; }
   const req = ++mapRouteReq;
-  mapDest.loading = true; mapDest.route = null; mapDest.error = false; paintPanel();
+  mapDest.loading = true; mapDest.route = null; mapDest.est = null; mapDest.error = false; paintPanel();
   const server = mapMode === 'foot' ? 'routed-foot' : 'routed-car';
   const url = `https://routing.openstreetmap.de/${server}/route/v1/driving/${h.lng},${h.lat};${d.lng},${d.lat}?overview=full&geometries=geojson`;
   let route = null;
@@ -199,6 +228,7 @@ async function drawRoute() {
   } catch {}
   if (req !== mapRouteReq || !mapDest) return;
   mapDest.loading = false;
+  if (!route) mapDest.est = estimateLeg(h, d, mapMode);
   if (!route) { mapDest.error = true; setRoute({ type: 'LineString', coordinates: [[h.lng, h.lat], [d.lng, d.lat]] }, true); }
   else { mapDest.route = { km: route.distance / 1000, min: route.duration / 60 }; setRoute(route.geometry); }
   paintPanel();
@@ -231,7 +261,9 @@ function paintPanel() {
   if (!h) info = '<p class="note">Place ton hôtel pour voir le trajet.</p>';
   else if (d.loading) info = '<p class="note">Calcul du trajet…</p>';
   else if (d.route) info = `<div class="map-stats"><div><b>${fmtDuration(d.route.min)}</b><small>${mapMode === 'foot' ? 'à pied' : 'en voiture, sans bouchons'}</small></div><div><b>${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(d.route.km)} km</b><small>distance</small></div></div>`;
-  else info = '<p class="note">Trajet indisponible (pas de connexion ?). La ligne pointillée montre la direction.</p>';
+  else if (d.est) info = `<div class="map-stats"><div><b>≈ ${fmtDuration(d.est.min)}</b><small>${mapMode === 'foot' ? 'à pied' : 'en voiture'}, estimation</small></div><div><b>≈ ${fmtKm(d.est.km)}</b><small>distance</small></div></div>`;
+  else info = '<p class="note">Trajet indisponible.</p>';
+  if (d.check) info += `<p class="note warning">${safe(d.check)} Vérifie le point de départ sur ta réservation.</p>`;
   p.innerHTML = `<div class="row"><div class="map-dest">${d.emoji || '📍'} <b>${safe(d.name)}</b></div><button class="xbtn" data-map-close aria-label="Fermer">×</button></div>
     <div class="pillbar map-modes"><button class="pill ${me ? '' : 'active'}" data-map-from="hotel">🏨 Depuis l’hôtel</button><button class="pill ${me ? 'active' : ''}" data-map-from="me">📍 Depuis ma position</button></div>
     ${h ? `<div class="pillbar map-modes"><button class="pill ${mapMode === 'car' ? 'active' : ''}" data-map-mode="car">🚗 Voiture</button><button class="pill ${mapMode === 'foot' ? 'active' : ''}" data-map-mode="foot">🚶 À pied</button></div>` : ''}
@@ -248,7 +280,7 @@ function nominatim(q, kind) {
   mapSearchTimer[kind] = setTimeout(async () => {
     out.innerHTML = '<p class="note">Recherche…</p>';
     try {
-      const r = await fetchJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&viewbox=54.85,25.45,55.65,24.75&bounded=1&q=${encodeURIComponent(q)}`);
+      const r = await fetchJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr,en&viewbox=54.85,25.45,55.65,24.75&bounded=1&q=${encodeURIComponent(q)}`);
       if (!document.getElementById(kind + '-results')) return;
       out.innerHTML = Array.isArray(r) && r.length ? r.map(x => {
         const name = x.name || x.display_name.split(',')[0];

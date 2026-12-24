@@ -18,6 +18,9 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Hors connexion (`sw.js`) : la dernière version est gardée sur le téléphone. À chaque publication, changer le numéro `?v=` dans `index.html` pour que tout le monde reçoive la mise à jour.
 - La date et l’heure du planning suivent toujours Dubaï.
 - Groupe (`groupe.js`) : planning partagé avec présences, votes, comptes et remboursements. Fonctionne hors connexion : les ajouts partent au retour du réseau.
+- Tutoriel guidé en 8 étapes (`tutorial.js`) : bouton ? en haut, ou depuis la fenêtre des nouveautés.
+- Carte : les 41 activités ont une position. Pour celles dont le départ dépend du prestataire (jet-ski, quad, hélicoptère, yacht, croisière), l'appli demande de vérifier ; chaque étape du planning peut avoir son lieu exact.
+- Trajets : si le service ne répond pas, une durée estimée (≈) s'affiche.
 
 ## Service du groupe (`serveur/`)
 Une fonction Netlify (`dubaiii-groupe.netlify.app/api/groupe`) garde un petit fichier par téléphone dans Netlify Blobs. L'appli fusionne ces fichiers ; pour un même élément, la modification la plus récente l'emporte. L'accès demande le code du groupe, dont seule l'empreinte (`GROUP_CODE_HASH`) est enregistrée sur Netlify. Ne jamais écrire le code dans ce dépôt, qui est public.
