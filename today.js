@@ -9,7 +9,7 @@ const tripPhase = () => {
   return 'during';
 };
 const telHref = n => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
-const goTab = t => { tab = t; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
+const goTab = t => { planFormOpen = false; planEdit = null; spendForm = null; tab = t; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
 const minutesOf = hm => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const hmOf = min => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const frHM = hm => `${Number(hm.slice(0, 2))} h ${hm.slice(3, 5) === '00' ? '' : hm.slice(3, 5)}`.trim();
@@ -105,10 +105,10 @@ function todayHome() {
       ${tile('around', '📍', 'Autour de moi', 'Lieux, pharmacie, distributeur')}
       ${tile('infos', '🆘', 'Urgences', 'Police, ambulance, consulat', 'sos')}
       ${nye ? tile('nye', '🎆', '31 décembre', 'Routes, métro et feux') : ''}
-      ${typeof homeTiles === 'function' ? homeTiles() : ''}
+      ${homeTiles()}
     </div>
     ${items.length ? `<h2 class="title">Programme du jour</h2><div class="card plan-list today-list">${items.map(it =>
-      `<div class="plan-row${it.time && it.time < now ? ' past' : ''}${it.fixed ? ' fixed' : ''}"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${rowEmoji(it)}</span><span class="plan-name">${safe(it.name)}</span></div>`).join('')}</div>` : ''}
+      `<div class="plan-row${it.time && it.time < now ? ' past' : ''}${it.fixed ? ' fixed' : ''}"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${rowEmoji(it)}</span><span class="plan-name">${safe(it.name)}</span>${it.shared ? `<span class="avs">${goers(it.id).map(avatar).join('')}</span>` : ''}</div>`).join('')}</div>` : ''}
     <div class="gap"></div>
     ${converterCard()}${dubaiCard()}
     <div class="grid2">${metric('Budget prévu', full())}${metric('Déjà payé', paid())}</div>
@@ -187,7 +187,7 @@ async function chooseHotel(x) {
     if (r?.[0]?.display_name) h.ar = r[0].display_name.split(',').map(p => p.trim()).filter(p => p && !/^[\d٠-٩]{5,}$/.test(p)).slice(0, 4).join('، ');
   } catch {}
   saveHotel(h);
-  if (typeof onHotelSaved === 'function') onHotelSaved();
+  onHotelSaved();
   toast('Hôtel enregistré.'); goTab('hotel');
 }
 
@@ -234,7 +234,7 @@ function nyeTick() { const el = document.getElementById('nye-clock'); if (el) el
 function nyeTab() {
   const over = Date.now() >= NYE_AT;
   return `<div class="card hero"><div class="eyebrow2">🎆 Réveillon du 31 décembre</div><h2 class="today-title">${over ? 'Bonne année 2027 !' : 'Avant minuit'}</h2><div id="nye-clock" class="count">${nyeLeft()}</div></div>
-    <div class="card"><label for="nye-meet">Où se retrouver si on se perd</label><input id="nye-meet" maxlength="120" placeholder="Ex. entrée du métro Business Bay" value="${safe(nyeMeet())}"><p class="note">Fixez-le avant de partir : avec la foule, le réseau peut saturer.</p></div>
+    <div class="card"><label for="nye-meet">Où se retrouver si on se perd</label><input id="nye-meet" maxlength="120" placeholder="Ex. entrée du métro Business Bay" value="${safe(nyeMeet())}"><p class="note">${joined() ? 'Tout le groupe voit ce lieu. ' : ''}Fixez-le avant de partir : avec la foule, le réseau peut saturer.</p></div>
     <h2 class="title">Heure par heure</h2><div class="card steps">${NYE_STEPS.map(([h, t, d, warn]) => `<div class="step${warn ? ' warn' : ''}"><b>${h}</b><div><strong>${t}</strong><small>${d}</small></div></div>`).join('')}</div>
     <h2 class="title">Où voir les feux</h2><div class="card spots">
       <p><b>Burj Khalifa</b><br>Le plus grand spectacle, et le plus de monde. Vas-y en métro et arrive avant 17 h.</p>
@@ -267,8 +267,8 @@ function bindToday() {}
   box.addEventListener('change', e => {
     const k = e.target.dataset?.sos;
     if (k) { s.sos = { ...(s.sos || {}), [k]: e.target.value.trim().slice(0, 80) }; save(); render(); }
-    if (e.target.id === 'hs-phone' && s.hotelLoc) { s.hotelLoc.phone = e.target.value.trim().slice(0, 30); save(); if (typeof onHotelSaved === 'function') onHotelSaved(); render(); }
-    if (e.target.id === 'nye-meet') { s.nyeMeet = e.target.value.trim().slice(0, 120); save(); if (typeof onNyeMeet === 'function') onNyeMeet(s.nyeMeet); toast('Point de rendez-vous enregistré.'); }
+    if (e.target.id === 'hs-phone' && s.hotelLoc) { s.hotelLoc.phone = e.target.value.trim().slice(0, 30); save(); onHotelSaved(); render(); }
+    if (e.target.id === 'nye-meet') { s.nyeMeet = e.target.value.trim().slice(0, 120); save(); onNyeMeet(s.nyeMeet); toast('Point de rendez-vous enregistré.'); }
   });
 })();
 

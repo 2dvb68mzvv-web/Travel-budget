@@ -17,9 +17,13 @@ Version séparée de V1. Contient les fichiers à déposer à la racine d’un d
 - Sur place (`today.js`) : accueil « Aujourd’hui » avec prochaine étape et heure de départ, Autour de moi (position gardée sur le téléphone), retour à l’hôtel avec adresse en arabe, urgences, 31 décembre.
 - Hors connexion (`sw.js`) : la dernière version est gardée sur le téléphone. À chaque publication, changer le numéro `?v=` dans `index.html` pour que tout le monde reçoive la mise à jour.
 - La date et l’heure du planning suivent toujours Dubaï.
+- Groupe (`groupe.js`) : planning partagé avec présences, votes, comptes et remboursements. Fonctionne hors connexion : les ajouts partent au retour du réseau.
+
+## Service du groupe (`serveur/`)
+Une fonction Netlify (`dubaiii-groupe.netlify.app/api/groupe`) garde un petit fichier par téléphone dans Netlify Blobs. L'appli fusionne ces fichiers ; pour un même élément, la modification la plus récente l'emporte. L'accès demande le code du groupe, dont seule l'empreinte (`GROUP_CODE_HASH`) est enregistrée sur Netlify. Ne jamais écrire le code dans ce dépôt, qui est public.
 
 ## Données
-La V2 utilise `travel-budget-dubai-v2` et importe les données V1 `travel-budget-dubai-v1` si elles existent sur le **même navigateur et la même origine**. Les données ne se synchronisent pas entre appareils ou domaines GitHub Pages distincts. Les tarifs sont des **estimations budgétaires**, pas des prix vérifiés en direct.
+La V2 utilise `travel-budget-dubai-v2` et importe les données V1 `travel-budget-dubai-v1` si elles existent sur le **même navigateur et la même origine**. Le budget, la position et les numéros personnels restent sur l’appareil ; seuls le planning partagé, les votes, les comptes du groupe, l’hôtel et le point de rendez-vous sont synchronisés. Les tarifs sont des **estimations budgétaires**, pas des prix vérifiés en direct.
 
 ## Attention
 Les dépenses payées sont déduites du reste à financer. L'épargne est supposée encore disponible : si elle a servi à payer, mettre à jour le montant épargné.
