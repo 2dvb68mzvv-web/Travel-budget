@@ -9,7 +9,7 @@ const tripPhase = () => {
   return 'during';
 };
 const telHref = n => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
-const goTab = t => { planFormOpen = false; planEdit = null; spendForm = null; tab = t; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
+const goTab = t => { planFormOpen = false; planEdit = null; spendForm = null; realForm = null; tab = t; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
 const minutesOf = hm => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const hmOf = min => { const m = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const frHM = hm => `${Number(hm.slice(0, 2))} h ${hm.slice(3, 5) === '00' ? '' : hm.slice(3, 5)}`.trim().replace(/ /g, '\u00a0');
@@ -107,6 +107,7 @@ function todayHome() {
       ${tile('infos', '🆘', 'Urgences', 'Police, ambulance, consulat', 'sos')}
       ${nye ? tile('nye', '🎆', '31 décembre', 'Routes, métro et feux') : ''}
       ${homeTiles()}
+      ${tile('real', '🧾', 'Mes dépenses réelles', realTotal() ? `${euro(realTotal())} dépensés pour l’instant` : 'Note chaque dépense avec sa date', nye ? 'span2' : '')}
     </div>
     ${items.length ? `<h2 class="title">Programme du jour</h2><div class="card plan-list today-list">${items.map(it =>
       `<div class="plan-row${it.time && it.time < now ? ' past' : ''}${it.fixed ? ' fixed' : ''}"><span class="plan-time">${safe(it.time || '')}</span><span class="plan-emoji">${rowEmoji(it)}</span><span class="plan-name">${safe(it.name)}</span>${it.shared ? `<span class="avs">${goers(it.id).map(avatar).join('')}</span>` : ''}</div>`).join('')}</div>` : ''}

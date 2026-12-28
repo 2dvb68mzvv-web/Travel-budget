@@ -101,9 +101,9 @@ function announce(before) {
   const x = news[0], who = memberName(x.by);
   toast(news.length > 1 ? `${news.length} nouveautés dans le groupe.` : x.amount ? `${who} a ajouté une dépense : ${x.label || 'sans nom'}.` : `${who} a ajouté ${x.name} (${dayLabel(x.day, { weekday: 'short', day: 'numeric' })}).`);
 }
-const busyTyping = () => root.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) || planFormOpen || !!planEdit || !!spendForm;
+const busyTyping = () => root.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) || planFormOpen || !!planEdit || !!spendForm || !!realForm;
 function softRender() {
-  if (!['home', 'plan', 'spend', 'ideas', 'group', 'hotel', 'nye'].includes(tab)) return;
+  if (!['home', 'plan', 'spend', 'real', 'ideas', 'group', 'hotel', 'nye'].includes(tab)) return;
   if (busyTyping()) { pendingRender = true; return; }
   pendingRender = false; render();
 }
