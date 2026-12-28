@@ -8,7 +8,7 @@ const NAV_GROUPS = {
   plan: [['plan', '']],
   picks: [['activities', '🏎️ Activités'], ['food', '🍔 Bouffe']],
   map: [['map', '']],
-  budget: [['summary', '📊 Bilan'], ['payments', '💳 Paiements'], ['savings', '💰 Épargne']],
+  budget: [['summary', '📊 Prévu'], ['real', '🧾 Réel'], ['payments', '💳 Paiements'], ['savings', '💰 Épargne']],
   group: [['spend', '💸 Comptes'], ['ideas', '🗳️ Votes'], ['group', '👥 Membres']]
 };
 const navLast = {};
@@ -20,8 +20,9 @@ function subBar() {
   if (g === 'home') return tab === 'home' ? '' : '<button class="backbtn" data-sub="home">‹ Accueil</button>';
   navLast[g] = tab;
   if (subs.length < 2) return '';
-  return `<div class="segbar" role="tablist">${subs.map(([id, label]) =>
-    `<button role="tab" class="${id === tab ? 'active' : ''}" data-sub="${id}" aria-selected="${id === tab}">${label}</button>`).join('')}</div>`;
+  const four = subs.length > 3; // 4 onglets : l'emoji passe au-dessus du mot
+  return `<div class="segbar${four ? ' four' : ''}" role="tablist">${subs.map(([id, label]) =>
+    `<button role="tab" class="${id === tab ? 'active' : ''}" data-sub="${id}" aria-selected="${id === tab}">${four ? label.replace(' ', '<br>') : label}</button>`).join('')}</div>`;
 }
 
 /* ---------- Planning ---------- */

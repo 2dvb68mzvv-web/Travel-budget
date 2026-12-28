@@ -9,7 +9,7 @@
     { nav: 'group', title: 'Groupe', text: 'Entre le code d’invitation pour partager le planning, voter et noter les dépenses. L’appli calcule qui rembourse qui.' },
     { nav: 'map', title: 'Carte', text: 'Touche un lieu pour voir le trajet depuis l’hôtel ou depuis ta position, puis « Y aller avec Google Maps » pour te faire guider.' },
     { nav: 'picks', title: 'Envies', text: 'Toutes les activités et tous les restos, avec leur prix. Choisis avec + et − : ton budget se calcule.' },
-    { nav: 'budget', title: 'Budget', text: 'Le bilan du voyage, ce qui est déjà payé et ton épargne. Ces chiffres restent sur ton téléphone.' },
+    { nav: 'budget', title: 'Budget', text: 'Le budget prévu, et dans « Réel » ce que tu dépenses vraiment, au fur et à mesure. Aussi : paiements et épargne. Ces chiffres restent sur ton téléphone.' },
     { nav: 'home', title: 'C’est tout !', text: 'Pour revoir ce tutoriel, touche ? en haut de l’écran. Bon séjour 🇦🇪' }
   ];
   let i = 0, box = null;
